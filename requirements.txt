@@ -1,0 +1,17 @@
+surya-ocr
+pdftext
+pypdfium2
+elasticsearch
+fastapi
+uvicorn
+python-multipart
+python-docx
+EbookLib 
+beautifulsoup4
+odfpy
+openpyxl
+python-pptx
+streamlit
+pymupdf
+fitz
+mammoth
