@@ -11,8 +11,4 @@ pip install -r requirements.txt
 chmod +x run.sh
 ./run.sh
 ```
-## **3.  Access the Frontend**
-Sau khi chạy thành công, truy cập giao diện tại: 🔗 http://localhost:8501/
 
-## **3.  Demo**
-![Demo](images/demo.png)

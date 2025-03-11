@@ -1,90 +1,83 @@
 import os
-import pypdfium2
-from fastapi import FastAPI, HTTPException, UploadFile, File
+import uuid
+import shutil
+import requests
+from pathlib import Path
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException
+from pydantic import HttpUrl
 from surya.recognition import RecognitionPredictor
 from surya.detection import DetectionPredictor
-from elasticsearch import Elasticsearch
-from functions.process_file_doc_docx import extract_text_from_doc
-from functions.process_pdf_file import index_file_pdf
-from functions.process_img import index_image
-from functions.process_epub import insert_epub_to_elasticsearch
-from functions.process_excel import insert_excel_to_elasticsearch
-from functions.process_odt import insert_odt_to_elasticsearch
-from functions.process_powerpoint import insert_ppt_to_elasticsearch
-# Load pretrain model
+from dotenv import load_dotenv
+
+# Load biến môi trường ở main.py
+load_dotenv()
+from functions.utils import surya_ocr
+
+# Load model trước để dùng cho tất cả request
 recognition_predictor = RecognitionPredictor()
 detection_predictor = DetectionPredictor()
 
-# Define elasticsearch
-es = Elasticsearch(["http://localhost:1200"], basic_auth=("elastic", "infini_rag_flow"))
-
-# define app
+# Tạo instance FastAPI
 app = FastAPI()
 
+# 📌 Gửi kết quả đến Webhook
+def send_to_webhook(callback_url, session_id, result):
+    try:
+        response = requests.post(callback_url, json={"sessionId": session_id, "data": result})
+        response.raise_for_status()
+        print(f"✅ Sent result to {callback_url}")
+    except requests.exceptions.RequestException as e:
+        print(f"❌ Failed to send webhook: {e}")
 
-@app.post("/upload_file/")
-def upload_file(file: UploadFile = File(...), index_name: str = "documents", langs: str = "vi"):
-    file_path = f"/tmp/{file.filename}"
-    with open(file_path, "wb") as f:
-        f.write(file.file.read())
-    
-    file_extension = file.filename.split(".")[-1].lower()
-    
-    if file_extension == "pdf":
-        index_file_pdf(file_path, recognition_predictor, detection_predictor, langs, file, es, index_name)
+# 📌 API nhận file upload trực tiếp
+@app.post("/upload-file/")
+async def upload_file(
+    file: UploadFile = File(...),
+    callback_url: HttpUrl = Form(...),
+    langs: str = "vi"
+):
+    session_id = str(uuid.uuid4())  
+    file_path = ((f"/tmp/{session_id}_{file.filename}"))
 
-    elif file_extension == "docx" or file_extension == "doc":
-        extract_text_from_doc(file_path, es, index_name)
-    
-    elif file_extension == "epub":
-        insert_epub_to_elasticsearch(file_path, es, index_name)
-    
-    elif file_extension == "odt":
-        insert_odt_to_elasticsearch(file_path, es, index_name)
+    Path_file_path =  Path(f"/tmp/{session_id}_{file.filename}")
 
-    elif file_extension == "xlsx" or file_extension == "xls" or file_extension == "ods":
-        insert_excel_to_elasticsearch(file_path, es, index_name)
-    
-    elif file_extension == "ppt" or file_extension == "pptx":
-        insert_ppt_to_elasticsearch(file_path, es, index_name)
+    # Lưu file tạm vào server
+    with Path_file_path.open("wb") as f:
+        shutil.copyfileobj(file.file, f)
 
-    elif file_extension in ["jpg", "jpeg", "png", "tiff"]:
-        index_image(file_path, recognition_predictor, detection_predictor, langs, file, es, index_name)
+    langs = ["vi", "en"]
+    use_gpt = True
+    # Xử lý file
+    extracted_content = await surya_ocr(recognition_predictor, detection_predictor, file_path, langs, use_gpt, file.filename)
 
-    else:
-        os.remove(file_path)
-        raise HTTPException(status_code=400, detail="Unsupported file type")
-    
-    os.remove(file_path)  # Xóa file sau khi xử lý
-    return {"message": f"Processed file {file.filename} sucessful!"}
+    # Xóa file sau khi xử lý
+    os.remove(Path_file_path)
+    return {'content': extracted_content}
 
 
-@app.delete("/delete_index/")
-def delete_index(index_name: str = "pdf_ocr"):
-    if es.indices.exists(index=index_name):
-        es.indices.delete(index=index_name)
-        return {"message": f"Đã xóa index {index_name} thành công!"}
-    else:
-        raise HTTPException(status_code=404, detail=f"Index {index_name} không tồn tại")
 
-@app.get("/search/")
-def search_text(query: str, k: int = 10, index_name: str = "documents"):
-    search_body = {
-        "query": {
-            "match": {"text": query}
-        },
-        "sort": [
-            {"_score": "desc"}  # Sắp xếp theo score giảm dần
-        ]
-    }
-    response = es.search(index=index_name, body=search_body, size=k)
-    results = [
-        {
-            "file_name": hit["_source"]["file_name"],
-            "text": hit["_source"]["text"],
-            "score": hit["_score"]  # Bao gồm cả score trong kết quả
-        }
-        for hit in response["hits"]["hits"]
-    ]
-    
-    return {"results": results}
+@app.post("/webhook-upload-file/")
+async def upload_file(
+    file: UploadFile = File(...),
+    callback_url: HttpUrl = Form(...)
+):
+    session_id = str(uuid.uuid4()) 
+    file_path = ((f"/tmp/{session_id}_{file.filename}"))
+
+    Path_file_path =  Path(f"/tmp/{session_id}_{file.filename}")
+
+    # Lưu file tạm vào server
+    with Path_file_path.open("wb") as f:
+        shutil.copyfileobj(file.file, f)
+
+    langs = ["vi", "en"]
+    use_gpt = True
+    # Xử lý file
+    extracted_content = await surya_ocr(recognition_predictor, detection_predictor, file_path, langs, use_gpt, file.filename)
+
+    # Gửi kết quả đến Webhook
+    send_to_webhook(str(callback_url), session_id, extracted_content)
+
+    # Xóa file sau khi xử lý
+    os.remove(file_path)
+    return {"sessionId": session_id, "message": "Processing started, results will be sent via webhook."}

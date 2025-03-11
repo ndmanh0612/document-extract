@@ -1,7 +1,6 @@
 surya-ocr
 pdftext
 pypdfium2
-elasticsearch
 fastapi
 uvicorn
 python-multipart
@@ -14,4 +13,8 @@ python-pptx
 streamlit
 pymupdf
 fitz
-mammoth
+pdf2image
+torchvision
+shapely
+layoutparser
+openai
