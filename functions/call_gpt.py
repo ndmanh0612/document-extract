@@ -19,8 +19,8 @@ DEFAULT_PARSE_IMAGE_SYSTEM_PROMT = r"""You are an AI assistant that processes im
 USER_PARSE_IMAGE_PROMPT = "Transcribe the content from the image into markdown format."
 
 api_key = os.getenv('OPENAI_API_KEY')
-
 client = OpenAI(api_key=api_key)
+
 def _chat_with_images(
     images: List[Image.Image],  # List of PIL Image objects
     system_prompt: str,

@@ -18,3 +18,4 @@ torchvision
 shapely
 layoutparser
 openai
+python-magic
