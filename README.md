@@ -26,15 +26,16 @@ chmod +x run.sh
 - **Endpoint:** `/upload-file/`
 - **Method:** `POST`
 - **Parameters:**
-  - **file** (UploadFile, required): The file to be processed.
-  - **callback_url** (Form, optional): The URL to send the results to.
-  - **langs** (Form, optional, default: `"vi"`): The OCR language (options: `vi`, `en`).
+  - **file** (UploadFile, required): The file to be processed. This should be a valid file format for OCR processing.
+  - **langs** (Form, optional, default: `"vi"`): The OCR languages to be used for extracting text. Options include `"vi"` for Vietnamese and `"en"` for English. By default, both Vietnamese and English (`"vi", "en"`) are used for processing.
   
 - **Response:**
 
   ```json
   {
-    "content": ["Nội dung trích xuất từ file"]
+    "status": "success",
+    "sessionId": "unique_session_id",
+    "data": "Extracted content from the file"
   }
   ```
 
@@ -43,14 +44,15 @@ chmod +x run.sh
 - **Endpoint:** `/webhook-upload-file/`
 - **Method:** `POST`
 - **Parameters:**
-  - **file** (UploadFile, required): The file to be processed.
-  - **callback_url** (HttpUrl, required): The URL to send the results to via webhook.
-
+  - **file** (UploadFile, required): The file to be processed. This should be a valid file format for OCR processing.
+  - **callback_url** (HttpUrl, required): The URL to which the results will be sent via a webhook after processing.
+  
 - **Response:**
 
   ```json
   {
+    "status": "success",
     "sessionId": "unique_session_id",
-    "message": "Processing started, results will be sent via webhook."
+    "message": "Processing started successfully. The result will be sent via webhook."
   }
   ```
