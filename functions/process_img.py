@@ -10,12 +10,12 @@ def ocr_img(img_path, recognition_predictor, detection_predictor, langs=["vi"]):
     return predictions[0]
 
 
-def index_to_elasticsearch(file_name, result, es, index_name):
+def join_text(result):
     page_text = "\n".join([line.text for line in result.text_lines])
-    doc = {"file_name": file_name, "page_number": '1', "text": page_text}
-    es.index(index=index_name, document=doc)
+    return [page_text]
 
-def index_image(file_path, recognition_predictor, detection_predictor, langs, file, es, index_name):
+
+def parse_image(file_path, recognition_predictor, detection_predictor, langs, file):
     ocr_results = ocr_img(file_path, recognition_predictor, detection_predictor,[langs])
-    index_to_elasticsearch(file.filename, ocr_results, es, index_name)
-    logging.info(f"Process and save into Elasticsearch sucessful.")
+    return join_text(file.filename, ocr_results)
+    

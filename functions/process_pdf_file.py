@@ -41,14 +41,8 @@ def ocr_images(images, recognition_predictor, detection_predictor, langs=["vi"])
         torch.cuda.empty_cache()  # Giải phóng bộ nhớ GPU sau mỗi lần xử lý
     return results
 
-def index_to_elasticsearch(pdf_name, text_data, es, index_name):
-    """Lưu dữ liệu vào Elasticsearch"""
-    for i, text in enumerate(text_data):
-        doc = {"file_name": pdf_name, "page_number": str(i + 1), "text": text}
-        es.index(index=index_name, document=doc)
 
-def index_file_pdf(file_path, recognition_predictor, detection_predictor, langs, file, es, index_name):
-    """Xử lý PDF và lưu vào Elasticsearch"""
+def parse_pdf(file_path, recognition_predictor, detection_predictor, langs):
     extracted_texts = extract_text_from_pdf(file_path)
     
     # Chỉ OCR nếu trang không có text
@@ -67,6 +61,4 @@ def index_file_pdf(file_path, recognition_predictor, detection_predictor, langs,
         for idx, page_idx in enumerate(images_to_ocr):
             extracted_texts[page_idx] = "\n".join([line.text for line in ocr_results[idx].text_lines])
     
-    # Lưu vào Elasticsearch
-    index_to_elasticsearch(file.filename, extracted_texts, es, index_name)
-    logging.info(f"Processed and saved into Elasticsearch successfully.")
+    return extracted_texts

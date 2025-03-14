@@ -2,7 +2,6 @@ import os
 import subprocess
 import logging
 from pptx import Presentation
-from functions.utils import postprocess_text  # Hàm xử lý văn bản
 
 logging.basicConfig(level=logging.INFO)
 
@@ -45,10 +44,10 @@ def extract_text_from_pptx(file_path):
         logging.error(f"Lỗi khi đọc file PPTX: {e}")
         return None
 
-def insert_ppt_to_elasticsearch(file_path, es, index_name):
-    """Xử lý file PPT/PPTX và lưu nội dung vào Elasticsearch"""
+def parse_ppt_and_pptx(file_path):
+
     # Chuyển đổi PPT -> PPTX nếu cần
-    if file_path.lower().endswith(".ppt"):
+    if str(file_path).lower().endswith(".ppt"):
         pptx_path = convert_ppt_to_pptx(file_path)
         if not pptx_path:
             logging.error(f"Không thể chuyển đổi {file_path} sang PPTX.")
@@ -60,25 +59,9 @@ def insert_ppt_to_elasticsearch(file_path, es, index_name):
     raw_texts = extract_text_from_pptx(pptx_path)
     if not raw_texts:
         logging.error(f"Không có nội dung trong file: {file_path}")
-        return
+        return []
 
-    # Chuẩn hóa văn bản
-    file_name = os.path.basename(file_path)
-    for idx, text in enumerate(raw_texts):
-        chunks = postprocess_text(text)
-        for chunk_idx, chunk in enumerate(chunks):
-            doc = {
-                "file_name": file_name,
-                "page_number": str(idx + 1),  # Slide = page
-                "text": chunk
-            }
-            es.index(index=index_name, document=doc)
+    return raw_texts
 
-    logging.info(f"Process and save {file_name} into Elasticsearch sucessful.")
 
-# if __name__ == "__main__":
-#     es = Elasticsearch("http://localhost:9200")
-#     file_path = "/home/nam/namnt/project/ocr_project/data_test/samplepptx.pptx"  # Đổi thành đường dẫn file thực tế
-#     index_name = "ppt_documents"
-
-#     insert_ppt_to_elasticsearch(file_path, es, index_name)
+                               

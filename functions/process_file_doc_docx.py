@@ -2,8 +2,7 @@ import os
 import mammoth
 from docx import Document  # Thêm thư viện này để đọc file .docx bằng python-docx
 import subprocess  # Dùng để chuyển .doc sang .docx nếu cần
-from functions.utils import postprocess_text
-
+from functions.chunking import chunk_text
 import logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
@@ -38,7 +37,7 @@ def extract_text_from_docx(file_path):
         logging.error(f"Lỗi khi đọc file .docx bằng python-docx: {e}")
         return ""
 
-def extract_text_from_file(file_path):
+def parse_doc_and_docx(file_path):
     """Xử lý cả file .doc và .docx."""
     if file_path.endswith(".doc"):  
         file_path = convert_doc_to_docx(file_path)  
@@ -53,28 +52,4 @@ def extract_text_from_file(file_path):
         logging.warning("Mammoth thất bại, thử đọc bằng python-docx...")
         text = extract_text_from_docx(file_path)
 
-    return postprocess_text(text)
-
-def save_to_elasticsearch(es, index_name, file_name, data):
-    """Lưu các đoạn văn bản đã xử lý vào Elasticsearch."""
-    for idx, chunk in enumerate(data):
-        doc = {"file_name": file_name, "page_number": str(idx + 1), "text": chunk}
-        es.index(index=index_name, document=doc)
-
-def extract_text_from_doc(file_path, es, index_name):
-    text_cleaned = extract_text_from_file(file_path)
-    if not text_cleaned:
-        logging.error(f"Không thể trích xuất nội dung từ {file_path}")
-        return
-    
-    file_name = file_path.split("/")[-1]  
-    save_to_elasticsearch(es, index_name, file_name, text_cleaned)
-    logging.info(f"Process and save {file_name} into Elasticsearch sucessful.")
-
-# if __name__ == "__main__":
-#     from elasticsearch import Elasticsearch
-#     es = Elasticsearch("http://localhost:9200")
-#     index_name = "documents"
-#     file_path = "/home/nam/namnt/project/data_test/AI/Ly-lich-ca-nhan-2-15.28.58-27.03.2019.doc"
-
-#     extract_text_from_doc(file_path, es, index_name)
+    return chunk_text(text)

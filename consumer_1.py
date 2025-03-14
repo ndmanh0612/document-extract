@@ -1,0 +1,97 @@
+import pika
+import json
+import logging
+import asyncio
+from utils import download_file, is_valid_file, send_to_webhook
+from ocr_processor import process_ocr  
+from surya.recognition import RecognitionPredictor
+from surya.detection import DetectionPredictor
+
+# load model
+recognition_predictor = RecognitionPredictor()
+detection_predictor = DetectionPredictor()
+
+# Cấu hình RabbitMQ
+RABBITMQ_HOST = "localhost"
+TASK_QUEUE = "ocr_task_queue"
+PAGE_QUEUE = "ocr_page_queue"
+
+# Cấu hình logging
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+
+def process_task(ch, method, properties, body):
+    """Xử lý OCR và gửi từng trang vào PAGE_QUEUE hoặc webhook nếu lỗi"""
+    message = json.loads(body)
+    file_url = message["file_url"]
+    transaction_id = message["transaction_id"]
+    callback_url = message.get("callback_url")  # URL webhook
+
+    logging.info(f"📂 Processing file: {file_url}")
+
+    # 1. Tải file từ URL
+    file_path = download_file(file_url)
+    if not file_path:
+        error_msg = "❌ Failed to download file"
+        logging.error(error_msg)
+        if callback_url:
+            send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": error_msg, "pages": []})
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+
+    # 2. Validate file
+    is_valid, msg = is_valid_file(file_path)
+    if not is_valid:
+        logging.error(f"❌ Validation failed: {msg}")
+        if callback_url:
+            send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": msg, "pages": []})
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+
+    # 3. Xử lý OCR & Gửi vào PAGE_QUEUE
+    logging.info(f"🔍 Running OCR for: {file_path}")
+    pages= asyncio.get_event_loop().run_until_complete(process_ocr(file_path, recognition_predictor, detection_predictor))
+
+    if not pages:
+        error_msg = "❌ OCR process returned no text"
+        logging.error(error_msg)
+        if callback_url:
+            send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": error_msg, "pages": []})
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+
+    connection = pika.BlockingConnection(pika.ConnectionParameters(host=RABBITMQ_HOST))
+    channel = connection.channel()
+    channel.queue_declare(queue=PAGE_QUEUE, durable=True)
+
+    for page_number, text in enumerate(pages):
+        page_message = {
+            "transaction_id": transaction_id,
+            "page_number": page_number + 1,
+            "text": text,
+            "callback_url": callback_url
+        }
+        channel.basic_publish(
+            exchange="",
+            routing_key=PAGE_QUEUE,
+            body=json.dumps(page_message),
+            properties=pika.BasicProperties(delivery_mode=2),
+        )
+        logging.info(f"✅ Pushed page {page_number + 1} to PAGE_QUEUE")
+
+    connection.close()
+    ch.basic_ack(delivery_tag=method.delivery_tag)
+
+def start_consumer():
+    """Khởi động consumer chính để xử lý OCR"""
+    connection = pika.BlockingConnection(pika.ConnectionParameters(host=RABBITMQ_HOST))
+    channel = connection.channel()
+    channel.queue_declare(queue=TASK_QUEUE, durable=True)
+
+    channel.basic_qos(prefetch_count=1)
+    channel.basic_consume(queue=TASK_QUEUE, on_message_callback=process_task)
+
+    logging.info("🚀 Waiting for OCR tasks...")
+    channel.start_consuming()
+
+if __name__ == "__main__":
+    start_consumer()

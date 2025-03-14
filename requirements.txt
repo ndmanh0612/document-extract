@@ -19,3 +19,4 @@ shapely
 layoutparser
 openai
 python-magic
+pika
