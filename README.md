@@ -18,3 +18,4 @@ To ensure necessary permissions and execute the script, use these commands:
 make run_all
 ```
 
+Chi tiết api xử lý trong file OCR_API_Documentation.md
