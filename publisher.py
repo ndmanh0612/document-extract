@@ -7,6 +7,7 @@ import requests
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, HttpUrl
 from requests.exceptions import RequestException
+from typing import Optional, Dict
 
 # Cấu hình logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -23,6 +24,7 @@ class OCRRequest(BaseModel):
     file_url: HttpUrl  # Đảm bảo URL hợp lệ
     transaction_id: str
     callback_url: HttpUrl | None = None  # Tùy chọn, nếu cần webhook
+    metadata: Optional[Dict] = None  # Tùy chọn, có thể chứa bất kỳ dữ liệu nào
 
 # Check webhook url
 def is_valid_webhook(url: str) -> bool:
@@ -67,7 +69,8 @@ async def submit_task(request: OCRRequest):
         "task_id": task_id,
         "file_url": str(request.file_url),
         "transaction_id": request.transaction_id,
-        "callback_url": str(request.callback_url) if request.callback_url else None
+        "callback_url": str(request.callback_url) if request.callback_url else None,
+        "metadata": request.metadata if request.metadata else {}
     }
 
     publish_message(message)

@@ -25,6 +25,7 @@ def process_task(ch, method, properties, body):
     file_url = message["file_url"]
     transaction_id = message["transaction_id"]
     callback_url = message.get("callback_url")  # URL webhook
+    metadata = message.get("meta_data", {})
 
     logging.info(f"📂 Processing file: {file_url}")
 
@@ -68,7 +69,8 @@ def process_task(ch, method, properties, body):
             "transaction_id": transaction_id,
             "page_number": page_number + 1,
             "text": text,
-            "callback_url": callback_url
+            "callback_url": callback_url,
+            "metadata":metadata
         }
         channel.basic_publish(
             exchange="",

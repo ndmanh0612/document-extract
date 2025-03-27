@@ -18,6 +18,7 @@ def process_page(ch, method, properties, body):
     page_number = message["page_number"]
     text = message["text"]
     callback_url = message.get("callback_url")
+    metadata = message.get("metadata", {})
 
     if not callback_url:
         logging.error(f"⚠️ Missing callback_url for transaction {transaction_id}, skipping.")
@@ -34,7 +35,8 @@ def process_page(ch, method, properties, body):
             "transaction_id": transaction_id,
             "status": "success",
             "message": "OCR completed successfully",
-            "pages": {"page_number": page_number, "text": text}
+            "pages": {"page_number": page_number, "text": text},
+            "metadata": metadata
         }
     )
 
@@ -58,7 +60,8 @@ def process_page(ch, method, properties, body):
             "transaction_id": transaction_id,
             "page_number": page_number,
             "text": text,
-            "callback_url": callback_url
+            "callback_url": callback_url,
+            "metadata": metadata
         }
 
         channel.basic_publish(
