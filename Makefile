@@ -6,11 +6,11 @@ run_publisher:
 
 # Khởi động Consumer 1 (Xử lý OCR)
 run_consumer1:
-	python consumer_1.py
+	python add_page_to_queue.py
 
 # Khởi động Consumer 2 (Gửi webhook)
 run_consumer2:
-	python consumer_2.py
+	python process_page_in_queue.py
 
 # Chạy tất cả các service song song
 run_all:
@@ -21,5 +21,5 @@ run_all:
 clean:
 	@echo "🛑 Stopping all processes..."
 	@pkill -f "python publisher.py" || true
-	@pkill -f "python consumer_1.py" || true
-	@pkill -f "python consumer_2.py" || true
+	@pkill -f "python add_page_to_queue.py" || true
+	@pkill -f "python process_page_in_queue.py" || true
