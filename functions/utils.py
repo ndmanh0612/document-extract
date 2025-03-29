@@ -42,7 +42,6 @@ def get_full_text(recognition_predictor, detection_predictor, image_bytes, langs
         predictions = recognition_predictor([image], [langs], detection_predictor)
         full_text = "\n".join(line.text for line in predictions[0].text_lines)
         torch.cuda.empty_cache()
-        full_text = clean_text(full_text)
 
     return full_text
 

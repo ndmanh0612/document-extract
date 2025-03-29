@@ -1,15 +1,25 @@
 import pika
 import json
 import logging
+import os
 from utils import send_to_webhook
+from dotenv import load_dotenv
 
-# Cấu hình RabbitMQ
-RABBITMQ_HOST = "localhost"
-PAGE_QUEUE = "ocr_page_queue"
-DLQ_QUEUE = "ocr_dlq_queue"
+# Load biến môi trường
+load_dotenv()
+RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
+RABBITMQ_USER = os.getenv("RABBITMQ_USER", "guest")
+RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "guest")
+PAGE_QUEUE = os.getenv("PAGE_QUEUE", "ocr_page_queue")
+DLQ_QUEUE = os.getenv("DLQ_QUEUE", "ocr_dlq_queue")
 
 # Cấu hình logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+
+def get_rabbitmq_connection():
+    credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+    parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
+    return pika.BlockingConnection(parameters)
 
 def process_page(ch, method, properties, body):
     """Gửi từng trang qua webhook và xử lý retry nếu thất bại"""
@@ -52,7 +62,7 @@ def process_page(ch, method, properties, body):
         logging.warning(f"🔄 Temporary failure, pushing page {page_number} to DLQ.")
 
         # Đẩy vào Dead Letter Queue (DLQ) để retry sau
-        connection = pika.BlockingConnection(pika.ConnectionParameters(host=RABBITMQ_HOST))
+        connection = get_rabbitmq_connection()
         channel = connection.channel()
         channel.queue_declare(queue=DLQ_QUEUE, durable=True)
 
@@ -76,7 +86,7 @@ def process_page(ch, method, properties, body):
 
 def start_page_consumer():
     """Khởi động consumer để gửi webhook từ PAGE_QUEUE"""
-    connection = pika.BlockingConnection(pika.ConnectionParameters(host=RABBITMQ_HOST))
+    connection = get_rabbitmq_connection()
     channel = connection.channel()
     channel.queue_declare(queue=PAGE_QUEUE, durable=True)
 

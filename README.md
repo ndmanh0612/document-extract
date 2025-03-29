@@ -2,10 +2,24 @@
 
 ## **1. Install Dependencies**
 
-To install the required packages and libraries, run the following commands:
+- Setup rabbitmq (with docker)
 
-```sh
+```bash
+docker run -d --name rabbitmq \
+  -p 5672:5672 -p 15672:15672 \
+  -e RABBITMQ_DEFAULT_USER=admin \
+  -e RABBITMQ_DEFAULT_PASS=admin123 \
+  --restart=always \
+  rabbitmq:3-management
+```
+- Install packages
+
+```bash
+sudo apt update
+sudo apt install python3.10-dev
+sudo apt install build-essential cmake
 sudo apt install antiword libreoffice
+python -m pip install --upgrade pip setuptools wheel
 python -m pip install 'git+https://github.com/facebookresearch/detectron2.git'
 pip install -r requirements.txt
 ```

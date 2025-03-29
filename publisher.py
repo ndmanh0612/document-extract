@@ -1,3 +1,4 @@
+import os
 import pika
 import json
 import uuid
@@ -8,13 +9,19 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, HttpUrl
 from requests.exceptions import RequestException
 from typing import Optional, Dict
+from dotenv import load_dotenv  # Load ENV
+
+# Load biến môi trường từ file .env
+load_dotenv()
 
 # Cấu hình logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
-# Cấu hình RabbitMQ
-RABBITMQ_HOST = "localhost"
-QUEUE_NAME = "ocr_task_queue"
+# Load cấu hình từ ENV
+RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
+RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
+RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "admin123")
+QUEUE_NAME = os.getenv("TASK_QUEUE", "ocr_task_queue")
 
 # Khởi tạo FastAPI
 app = FastAPI()
@@ -38,7 +45,9 @@ def is_valid_webhook(url: str) -> bool:
 def publish_message(message):
     """Gửi task OCR vào RabbitMQ"""
     try:
-        connection = pika.BlockingConnection(pika.ConnectionParameters(host=RABBITMQ_HOST))
+        credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+        parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
+        connection = pika.BlockingConnection(parameters)
         channel = connection.channel()
         channel.queue_declare(queue=QUEUE_NAME, durable=True)
 
@@ -81,7 +90,6 @@ async def submit_task(request: OCRRequest):
         "transaction_id": request.transaction_id
     }
 
-
 # Hàm main để chạy Uvicorn
 if __name__ == "__main__":
-    uvicorn.run("publisher:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("publisher:app", host="0.0.0.0", port=8001, reload=True)

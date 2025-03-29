@@ -2,22 +2,29 @@ import pika
 import json
 import logging
 import asyncio
+import os
 from utils import download_file, is_valid_file, send_to_webhook
 from ocr_processor import process_ocr  
 from surya.recognition import RecognitionPredictor
 from surya.detection import DetectionPredictor
+from dotenv import load_dotenv
 
-# load model
-recognition_predictor = RecognitionPredictor()
-detection_predictor = DetectionPredictor()
+# Load biến môi trường
+load_dotenv()
 
 # Cấu hình RabbitMQ
-RABBITMQ_HOST = "localhost"
-TASK_QUEUE = "ocr_task_queue"
-PAGE_QUEUE = "ocr_page_queue"
+RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
+RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
+RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "admin123")
+TASK_QUEUE = os.getenv("TASK_QUEUE", "ocr_task_queue")
+PAGE_QUEUE = os.getenv("PAGE_QUEUE", "ocr_page_queue")
 
 # Cấu hình logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+
+# Load model
+recognition_predictor = RecognitionPredictor()
+detection_predictor = DetectionPredictor()
 
 def process_task(ch, method, properties, body):
     """Xử lý OCR và gửi từng trang vào PAGE_QUEUE hoặc webhook nếu lỗi"""
@@ -50,7 +57,7 @@ def process_task(ch, method, properties, body):
 
     # 3. Xử lý OCR & Gửi vào PAGE_QUEUE
     logging.info(f"🔍 Running OCR for: {file_path}")
-    pages= asyncio.get_event_loop().run_until_complete(process_ocr(file_path, recognition_predictor, detection_predictor))
+    pages = asyncio.get_event_loop().run_until_complete(process_ocr(file_path, recognition_predictor, detection_predictor))
 
     if not pages:
         error_msg = "❌ OCR process returned no text"
@@ -60,7 +67,9 @@ def process_task(ch, method, properties, body):
         ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
-    connection = pika.BlockingConnection(pika.ConnectionParameters(host=RABBITMQ_HOST))
+    credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+    parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
+    connection = pika.BlockingConnection(parameters)
     channel = connection.channel()
     channel.queue_declare(queue=PAGE_QUEUE, durable=True)
 
@@ -70,7 +79,7 @@ def process_task(ch, method, properties, body):
             "page_number": page_number + 1,
             "text": text,
             "callback_url": callback_url,
-            "metadata":metadata
+            "metadata": metadata
         }
         channel.basic_publish(
             exchange="",
@@ -85,7 +94,9 @@ def process_task(ch, method, properties, body):
 
 def start_consumer():
     """Khởi động consumer chính để xử lý OCR"""
-    connection = pika.BlockingConnection(pika.ConnectionParameters(host=RABBITMQ_HOST))
+    credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+    parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
+    connection = pika.BlockingConnection(parameters)
     channel = connection.channel()
     channel.queue_declare(queue=TASK_QUEUE, durable=True)
 
