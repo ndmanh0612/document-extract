@@ -35,12 +35,30 @@ class OCRRequest(BaseModel):
 
 # Check webhook url
 def is_valid_webhook(url: str) -> bool:
-    """Hàm kiểm tra webhook có hợp lệ không"""
+    """Hàm kiểm tra webhook có hợp lệ không, kể cả khi chỉ hỗ trợ POST."""
+    
     try:
-        response = requests.head(url, timeout=3)  # Dùng HEAD để kiểm tra nhanh
-        return response.status_code in {200, 204}  # 200 OK, 204 No Content
+        # 1️⃣ Kiểm tra bằng HEAD (nếu API hỗ trợ)
+        response = requests.head(url, timeout=3)
+        if response.status_code in {200, 204}:  
+            return True  
     except RequestException:
-        return False
+        pass  # Nếu HEAD thất bại, thử cách khác
+    
+    try:
+        # 2️⃣ Kiểm tra bằng OPTIONS (nếu server hỗ trợ)
+        response = requests.options(url, timeout=3)
+        if response.status_code in {200, 204}:  
+            return True  # Nếu server phản hồi OK
+        
+        # 🔥 Nếu API trả về danh sách method hợp lệ (vd: Allow: GET, POST)
+        allow_methods = response.headers.get("Allow", "")  # Lấy danh sách method cho phép
+        if "POST" in allow_methods:  
+            return True  
+    except RequestException:
+        pass  # Nếu OPTIONS cũng thất bại
+    
+    return False  # Nếu không có cách nào xác định API hợp lệ
     
 def publish_message(message):
     """Gửi task OCR vào RabbitMQ"""
