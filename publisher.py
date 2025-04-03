@@ -10,12 +10,15 @@ from pydantic import BaseModel, HttpUrl
 from requests.exceptions import RequestException
 from typing import Optional, Dict
 from dotenv import load_dotenv  # Load ENV
+from urllib.parse import urlparse
+import socket
 
 # Load biến môi trường từ file .env
 load_dotenv()
 
 # Cấu hình logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+logging.basicConfig(level=logging.INFO, 
+                    format="%(asctime)s - %(levelname)s - %(message)s")
 
 # Load cấu hình từ ENV
 RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
@@ -33,33 +36,21 @@ class OCRRequest(BaseModel):
     callback_url: HttpUrl | None = None  # Tùy chọn, nếu cần webhook
     metadata: Optional[Dict] = None  # Tùy chọn, có thể chứa bất kỳ dữ liệu nào
 
-# Check webhook url
-def is_valid_webhook(url: str) -> bool:
-    """Hàm kiểm tra webhook có hợp lệ không, kể cả khi chỉ hỗ trợ POST."""
-    
+
+def is_valid_webhook(url: str, timeout: float = 3.0) -> bool:
+    """
+    Kiểm tra webhook từ URL có đang "sống" (nghe port không).
+    """
     try:
-        # 1️⃣ Kiểm tra bằng HEAD (nếu API hỗ trợ)
-        response = requests.head(url, timeout=3)
-        if response.status_code in {200, 204}:  
-            return True  
-    except RequestException:
-        pass  # Nếu HEAD thất bại, thử cách khác
-    
-    try:
-        # 2️⃣ Kiểm tra bằng OPTIONS (nếu server hỗ trợ)
-        response = requests.options(url, timeout=3)
-        if response.status_code in {200, 204}:  
-            return True  # Nếu server phản hồi OK
-        
-        # 🔥 Nếu API trả về danh sách method hợp lệ (vd: Allow: GET, POST)
-        allow_methods = response.headers.get("Allow", "")  # Lấy danh sách method cho phép
-        if "POST" in allow_methods:  
-            return True  
-    except RequestException:
-        pass  # Nếu OPTIONS cũng thất bại
-    
-    return False  # Nếu không có cách nào xác định API hợp lệ
-    
+        parsed = urlparse(url)
+        host = parsed.hostname
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except Exception as e:
+        print(f"⚠️ Webhook check failed: {e}")
+        return False
+
 def publish_message(message):
     """Gửi task OCR vào RabbitMQ"""
     try:
@@ -86,12 +77,11 @@ def publish_message(message):
 @app.post("/submit")
 async def submit_task(request: OCRRequest):
     """API nhận request và đẩy task vào RabbitMQ"""
-    task_id = str(uuid.uuid4())  # Sinh ID task
-
-    # Kiểm tra callback_url nếu có
-    if request.callback_url and not is_valid_webhook(request.callback_url):
-        raise HTTPException(status_code=400, detail="❌ Callback URL is not reachable.")
-
+    if request.callback_url:
+        if not is_valid_webhook(str(request.callback_url)):
+            raise HTTPException(status_code=400, detail="❌ Callback URL is not reachable.")
+    
+    task_id = str(uuid.uuid4())
     message = {
         "task_id": task_id,
         "file_url": str(request.file_url),
@@ -99,15 +89,15 @@ async def submit_task(request: OCRRequest):
         "callback_url": str(request.callback_url) if request.callback_url else None,
         "metadata": request.metadata if request.metadata else {}
     }
-
+    
+    logging.info(f"Task message: {message}")
     publish_message(message)
-
+    
     return {
         "error": False,
         "message": "Task submitted successfully",
         "transaction_id": request.transaction_id
     }
-
 # Hàm main để chạy Uvicorn
 if __name__ == "__main__":
     uvicorn.run("publisher:app", host="0.0.0.0", port=8001, reload=True)

@@ -32,7 +32,7 @@ def process_task(ch, method, properties, body):
     file_url = message["file_url"]
     transaction_id = message["transaction_id"]
     callback_url = message.get("callback_url")  # URL webhook
-    metadata = message.get("meta_data", {})
+    metadata = message.get("metadata", {})
 
     logging.info(f"📂 Processing file: {file_url}")
 
