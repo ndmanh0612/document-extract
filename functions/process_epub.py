@@ -1,6 +1,7 @@
 from bs4 import BeautifulSoup
 from functions.chunking import chunk_text
 import logging
+from ebooklib import epub
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 # Hàm trích xuất văn bản từ EPUB

@@ -12,7 +12,7 @@ openpyxl
 python-pptx
 streamlit
 pymupdf
-fitz
+PyMuPDF
 pdf2image
 torchvision
 shapely

@@ -42,7 +42,6 @@ def process_page(ch, method, properties, body):
         callback_url,
         transaction_id,
         {
-            "transaction_id": transaction_id,
             "status": "success",
             "message": "OCR completed successfully",
             "pages": {"page_number": page_number, "text": text},
