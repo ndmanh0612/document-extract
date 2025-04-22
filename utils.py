@@ -136,9 +136,11 @@ def is_valid_file(file):
 
 def send_to_webhook(callback_url: str, transaction_id: str, result: dict):
     try:
+        message = {"transaction_id": transaction_id, "data": result}
+        logging.info(f"Sent sucessful message : {message}")
         response = requests.post(
             callback_url,
-            json={"transaction_id": transaction_id, "data": result},
+            json= message,
             timeout=5  # Timeout 5 giây để tránh treo request
         )
         response.raise_for_status()  # Bắt lỗi nếu HTTP status code >= 400

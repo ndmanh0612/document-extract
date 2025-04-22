@@ -10,16 +10,25 @@ load_dotenv()
 RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
 RABBITMQ_USER = os.getenv("RABBITMQ_USER", "guest")
 RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "guest")
-PAGE_QUEUE = os.getenv("PAGE_QUEUE", "ocr_page_queue")
-DLQ_QUEUE = os.getenv("DLQ_QUEUE", "ocr_dlq_queue")
+PAGE_QUEUE = os.getenv("RABBITMQ_PAGE_QUEUE", "page_queue")
+DLQ_OCR_QUEUE = os.getenv("RABBITMQ_DLQ_OCR_QUEUE", "dlq_ocr_queue")
 
 # Cấu hình logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
 def get_rabbitmq_connection():
     credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
-    parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
-    return pika.BlockingConnection(parameters)
+    # parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
+    # return pika.BlockingConnection(parameters)
+
+    params = pika.ConnectionParameters(
+        host=RABBITMQ_HOST,
+        credentials=credentials,
+        # port=5672,
+        heartbeat=600,
+        blocked_connection_timeout=300
+    )
+    return pika.BlockingConnection(params)
 
 def process_page(ch, method, properties, body):
     """Gửi từng trang qua webhook và xử lý retry nếu thất bại"""
@@ -63,7 +72,7 @@ def process_page(ch, method, properties, body):
         # Đẩy vào Dead Letter Queue (DLQ) để retry sau
         connection = get_rabbitmq_connection()
         channel = connection.channel()
-        channel.queue_declare(queue=DLQ_QUEUE, durable=True)
+        channel.queue_declare(queue=DLQ_OCR_QUEUE, durable=True)
 
         dlq_message = {
             "transaction_id": transaction_id,
@@ -75,7 +84,7 @@ def process_page(ch, method, properties, body):
 
         channel.basic_publish(
             exchange="",
-            routing_key=DLQ_QUEUE,
+            routing_key=DLQ_OCR_QUEUE,
             body=json.dumps(dlq_message),
             properties=pika.BasicProperties(delivery_mode=2),
         )

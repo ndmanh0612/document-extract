@@ -1,0 +1,2 @@
+albumentations==1.4.2
+vietocr==0.3.13

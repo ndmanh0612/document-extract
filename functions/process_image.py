@@ -1,0 +1,197 @@
+import torch
+import numpy as np
+from PIL import Image, ImageDraw
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from functions.detect_doctr import detect_text_boxes_batch
+from functions.process_layout import detect_layout, get_text_table, table_recognition, post_process_layout
+from functions.call_gpt import gpt_ocr_page_table
+from functions.vietocr_doctr import VietOCRDoctrPredictor
+from vietocr.tool.config import Cfg
+from doclayout_yolo import YOLOv10
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
+config = Cfg.load_config_from_file(
+    "functions/model/config_vietocr.yaml"
+)
+config["cnn"]["pretrained"] = False
+config["device"] = device
+vietocr_detector = VietOCRDoctrPredictor(config)
+
+model_doclayout = YOLOv10(
+    "functions/model/doclayout_yolo_docstructbench_imgsz1024.pt"
+).to(device)
+
+def infer_ocr(images, use_gpt=True):
+    """OCR xử lý danh sách ảnh
+
+    Parameters
+    ----------
+    images : List[PIL.Image]
+        danh sách ảnh cần OCR dạng PIL.Image
+    use_gpt : bool
+        sử dụng gpt để bóc các trang có bảng
+        
+    Returns
+    ----------
+    full_text : List[str]
+        nội dung của từng ảnh
+    """
+    img_list_np = [np.array(img) for img in images]
+
+    list_tables_page, list_layout_page = detect_layout(
+        img_list_np, model_doclayout, device
+    )
+
+    if not use_gpt: # Không sử dụng gpt bóc các trang có bảng
+        processed_images = []  # ảnh sau khi che bảng
+        image_tables = []  # ảnh bảng
+        table_positions = []  # vị trí bảng trong ảnh
+        page_tables = []  # bảng thuộc về ảnh nào
+
+        for idx, (image, list_tables) in enumerate(zip(images, list_tables_page)):
+            draw = ImageDraw.Draw(image)
+            for id, table in enumerate(list_tables):
+                x1, y1, x2, y2 = table
+                image_table = image.crop((x1, y1, x2, y2))
+                image_tables.append(image_table)
+                table_positions.append((x1, y1, x2, y2))
+                page_tables.append(idx)
+                draw.rectangle([x1, y1, x2, y2], fill="black")
+            processed_images.append(image)
+
+
+        def process_table_ocr():
+            if not image_tables:
+                return None
+            result_images = get_text_table(image_tables)
+            table_texts = table_recognition(image_tables, result_images)
+            return table_texts
+
+        def process_text_ocr():
+            text_positions = []  # text thuộc về page nào
+            ocr_texts = []
+            bbox_text_pages = detect_text_boxes_batch(processed_images)
+            for image, bbox_text_page in zip(processed_images, bbox_text_pages):
+                if not bbox_text_page:
+                    text_positions.append([])
+                    ocr_texts.append([])
+                else:
+                    text_position = []  # vị trí dòng text trong page
+                    image_texts = []  # ảnh dòng text
+                    for bbox_text in bbox_text_page:
+                        x_min, y_min, x_max, y_max = bbox_text
+                        text_position.append((x_min, y_min, x_max, y_max))
+                        image_texts.append(image.crop((x_min, y_min, x_max, y_max)))
+                    text_positions.append(text_position)
+                    ocr_texts.append(vietocr_detector.predict_batch(image_texts))
+            return ocr_texts, text_positions
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            future_table_ocr = executor.submit(process_table_ocr)
+            future_text_ocr = executor.submit(process_text_ocr)
+
+            results = {}
+            for future in as_completed([future_table_ocr, future_text_ocr]):
+                if future == future_table_ocr:
+                    results["table_markdowns"] = future.result()
+                else:
+                    results["ocr_texts"], results["text_positions"] = future.result()
+
+        # Lấy kết quả từ dict
+        table_markdowns = results["table_markdowns"]
+        ocr_texts = results["ocr_texts"]
+        text_positions = results["text_positions"]
+
+        full_text = post_process_layout(
+            ocr_texts,
+            text_positions,
+            list_layout_page,
+            table_markdowns,
+            table_positions,
+            page_tables,
+        )
+
+        return full_text
+
+    else: # Dùng gpt để bóc các trang có bảng
+        full_text = [""] * len(images)
+        list_image_use_gpt = []
+        list_image_ocr = []
+        list_layout = []
+        type_page = []
+        
+        # Phân loại các trang có bảng và không có bảng
+        for table_page, layout_page, (id, img) in zip(list_tables_page, list_layout_page, enumerate(images)):
+            if table_page:  # Trang có bảng -> xử lý bằng GPT
+                list_image_use_gpt.append(img)
+                type_page.append("gpt")
+            else:  # Trang không có bảng -> xử lý OCR thông thường
+                list_image_ocr.append(img)
+                type_page.append("ocr")
+                list_layout.append(layout_page)
+
+        def process_text_ocr():
+            text_positions = []  # text thuộc về page nào
+            ocr_texts = []
+            bbox_text_pages = detect_text_boxes_batch(list_image_ocr)
+            for image, bbox_text_page in zip(list_image_ocr, bbox_text_pages):
+                if not bbox_text_page:
+                    text_positions.append([])
+                    ocr_texts.append([])
+                else:
+                    text_position = []  # vị trí dòng text trong page
+                    image_texts = []  # ảnh dòng text
+                    for bbox_text in bbox_text_page:
+                        x_min, y_min, x_max, y_max = bbox_text
+                        text_position.append((x_min, y_min, x_max, y_max))
+                        image_texts.append(image.crop((x_min, y_min, x_max, y_max)))
+                    text_positions.append(text_position)
+                    ocr_texts.append(vietocr_detector.predict_batch(image_texts))
+            
+            text_pages = post_process_layout(
+                ocr_texts,
+                text_positions,
+                list_layout,
+                None,
+                [],
+                [],
+            )
+            return text_pages
+            
+        def process_gpt_pages():
+            if not list_image_use_gpt:
+                return None
+            
+            gpt_results = []
+            for img in list_image_use_gpt:
+                text = gpt_ocr_page_table(img)
+                gpt_results.append(text)
+            
+            return gpt_results
+            
+        # Xử lý song song OCR và GPT
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            future_gpt = executor.submit(process_gpt_pages)
+            future_ocr = executor.submit(process_text_ocr)
+            
+            results = {}
+            for future in as_completed([future_gpt, future_ocr]):
+                if future == future_gpt:
+                    results["gpt_texts"] = future.result()
+                else:
+                    results["ocr_texts"] = future.result()
+        
+        # Combine results in correct page order
+        id_ocr = 0
+        id_gpt = 0
+        for id, type in enumerate(type_page):
+            if type == "ocr":
+                full_text[id] = results["ocr_texts"][id_ocr]
+                id_ocr += 1
+            else:
+                full_text[id] = results["gpt_texts"][id_gpt]
+                id_gpt += 1
+        return full_text
+
+

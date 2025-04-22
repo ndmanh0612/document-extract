@@ -24,18 +24,18 @@ logging.basicConfig(level=logging.INFO,
 RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
 RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
 RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "admin123")
-QUEUE_NAME = os.getenv("TASK_QUEUE", "ocr_task_queue")
+QUEUE_OCR = os.getenv("RABBITMQ_QUEUE_OCR", "ocr_queue")
+QUEUE_EXTRACT_CV = os.getenv("RABBITMQ_QUEUE_EXTRACT_CV", "extract_cv_task_queue")
 
 # Khởi tạo FastAPI
 app = FastAPI()
 
 # Model request đầu vào
-class OCRRequest(BaseModel):
+class TaskRequest(BaseModel):
     file_url: HttpUrl  # Đảm bảo URL hợp lệ
     transaction_id: str
     callback_url: HttpUrl | None = None  # Tùy chọn, nếu cần webhook
     metadata: Optional[Dict] = None  # Tùy chọn, có thể chứa bất kỳ dữ liệu nào
-
 
 def is_valid_webhook(url: str, timeout: float = 3.0) -> bool:
     """
@@ -51,18 +51,18 @@ def is_valid_webhook(url: str, timeout: float = 3.0) -> bool:
         print(f"⚠️ Webhook check failed: {e}")
         return False
 
-def publish_message(message):
+def publish_message_ocr(message):
     """Gửi task OCR vào RabbitMQ"""
     try:
         credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
         parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
         connection = pika.BlockingConnection(parameters)
         channel = connection.channel()
-        channel.queue_declare(queue=QUEUE_NAME, durable=True)
+        channel.queue_declare(queue=QUEUE_OCR, durable=True)
 
         channel.basic_publish(
             exchange="",
-            routing_key=QUEUE_NAME,
+            routing_key=QUEUE_OCR,
             body=json.dumps(message),
             properties=pika.BasicProperties(delivery_mode=2),  # Đảm bảo lưu vào disk
         )
@@ -71,11 +71,34 @@ def publish_message(message):
         logging.info(f"✅ Task {message['task_id']} sent to queue.")
 
     except Exception as e:
-        logging.error(f"❌ Failed to publish message: {str(e)}")
-        raise HTTPException(status_code=500, detail="Failed to submit task")
+        logging.error(f"❌ Failed to publish message OCR: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to submit task OCR")
 
-@app.post("/submit")
-async def submit_task(request: OCRRequest):
+def publish_message_extract_cv(message):
+    """Gửi task Extract CV vào RabbitMQ"""
+    try:
+        credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+        parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
+        connection = pika.BlockingConnection(parameters)
+        channel = connection.channel()
+        channel.queue_declare(queue=QUEUE_EXTRACT_CV, durable=True)
+
+        channel.basic_publish(
+            exchange="",
+            routing_key=QUEUE_EXTRACT_CV,
+            body=json.dumps(message),
+            properties=pika.BasicProperties(delivery_mode=2),  # Đảm bảo lưu vào disk
+        )
+
+        connection.close()
+        logging.info(f"✅ Task {message['task_id']} sent to queue.")
+
+    except Exception as e:
+        logging.error(f"❌ Failed to publish message Extract CV: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to submit task Extract CV")
+
+@app.post("/submit_ocr")
+async def submit_task_ocr(request: TaskRequest):
     """API nhận request và đẩy task vào RabbitMQ"""
     if request.callback_url:
         if not is_valid_webhook(str(request.callback_url)):
@@ -91,13 +114,38 @@ async def submit_task(request: OCRRequest):
     }
     
     logging.info(f"Task message: {message}")
-    publish_message(message)
+    publish_message_ocr(message)
     
     return {
         "error": False,
-        "message": "Task submitted successfully",
+        "message": "Task submitted OCR successfully",
+        "transaction_id": request.transaction_id
+    }
+
+@app.post("/extract_cv")
+async def extract_cv_task(request: TaskRequest):
+    """API nhận request và đẩy task vào RabbitMQ"""
+    if request.callback_url:
+        if not is_valid_webhook(str(request.callback_url)):
+            raise HTTPException(status_code=400, detail="❌ Callback URL is not reachable.")
+    
+    task_id = str(uuid.uuid4())
+    message = {
+        "task_id": task_id,
+        "file_url": str(request.file_url),
+        "transaction_id": request.transaction_id,
+        "callback_url": str(request.callback_url) if request.callback_url else None,
+        "metadata": request.metadata if request.metadata else {}
+    }
+    
+    logging.info(f"Task message: {message}")
+    publish_message_extract_cv(message)
+    
+    return {
+        "error": False,
+        "message": "Task submitted Extract CV successfully",
         "transaction_id": request.transaction_id
     }
 # Hàm main để chạy Uvicorn
 if __name__ == "__main__":
-    uvicorn.run("publisher:app", host="0.0.0.0", port=8001, reload=True)
+    uvicorn.run("publisher:app", host="0.0.0.0", port=8002, reload=True)
