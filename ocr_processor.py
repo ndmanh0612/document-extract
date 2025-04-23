@@ -2,7 +2,7 @@ import aiofiles
 import asyncio
 from pathlib import Path
 from functions.utils import run_ocr
-from functions.call_gpt import extract_field, dynamic_extract_field
+from functions.call_gpt import extract_field, process_dynamic_field
 
 async def process_ocr(file_path):
     """Xử lý OCR trên file và trả về danh sách các trang"""
@@ -35,6 +35,6 @@ async def extract_cv(file_path, json_field):
     for page in text_pages:
         text_string += page + "\n"
 
-    result_extract, tokens_in, tokens_out, time_gpt = dynamic_extract_field(text_string, json_field)
+    result_extract, tokens_in, tokens_out, time_gpt = process_dynamic_field(text_string, json_field)
     return result_extract, tokens_in, tokens_out, time_ocr, time_gpt
 

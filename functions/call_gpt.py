@@ -16,6 +16,46 @@ load_dotenv()
 api_key = os.getenv('OPENAI_API_KEY')
 client = OpenAI(api_key=api_key)
 
+from datetime import datetime
+from dateutil import parser
+
+def parse_flexible_date(date_str):
+    date_str = date_str.strip().replace(',', '').replace('_', ' ')
+    for sep in ['.', '-', '/', ' ']:
+        date_str = date_str.replace(sep, ' ')
+
+    parts = date_str.split()
+    parts = [p for p in parts if p]  # loại bỏ phần rỗng
+
+    try:
+        # Trường hợp chỉ có 1 phần: giả định là năm
+        if len(parts) == 1 and parts[0].isdigit():
+            year = int(parts[0])
+            return datetime(year, 1, 1)
+
+        # Trường hợp có 2 phần: tháng và năm
+        if len(parts) == 2:
+            p1, p2 = int(parts[0]), int(parts[1])
+            if p1 > 12:
+                return datetime(p1, p2, 1)  # YYYY MM
+            elif p2 > 12:
+                return datetime(p2, p1, 1)  # MM YYYY
+            else:
+                return datetime(p2, p1, 1)  # Ưu tiên MM YYYY nếu không rõ
+
+        # Trường hợp 3 phần trở lên: dùng parser
+        if len(parts) >= 3:
+            dt = parser.parse(' '.join(parts), dayfirst=True)
+            return dt
+
+    except Exception as e:
+        print(f"Không thể parse ngày: {date_str} - Lỗi: {e}")
+        return None
+
+# Hàm định dạng lại đầu ra thành dd/mm/yyyy
+def format_date_ddmmyyyy(dt):
+    return dt.strftime("%d/%m/%Y") if dt else ""
+
 DEFAULT_PARSE_IMAGE_SYSTEM_PROMT = r"""You are an AI assistant that processes images. Your task is to transcribe the content from the image into markdown format.
 
 1. Do not use any '#' for a), b), c),... etc or 1), 2), 3),...etc
@@ -677,9 +717,10 @@ def extract_field(text):
 
 
 def dynamic_extract_field(text_ocr, json_field):
-    # print(json_field)
     s_time = time.time()
-    prompt = PROMPT_EXTRACT_DYNAMIC_FIELD.format(RESULT_OCR=text_ocr, LIST_FIELD=json_field)
+    prompt = PROMPT_EXTRACT_DYNAMIC_FIELD.format(
+        RESULT_OCR=text_ocr, LIST_FIELD=json_field
+    )
     try:
         response = client.chat.completions.create(
             model="gpt-4o-mini",
@@ -696,4 +737,63 @@ def dynamic_extract_field(text_ocr, json_field):
         return result, prompt_tokens, completion_tokens, time_gpt
     except Exception as e:
         print("ERROR call GPT: ", e)
-        return str(e), '', '', ''
+        return str(e), "", "", ""
+
+
+def process_dynamic_field(text_ocr, json_field):
+    if not isinstance(json_field, list):
+        return "json_field phải là list các trường cần bóc"
+
+    result_gpt, token_in, token_out, time_gpt = dynamic_extract_field(
+        text_ocr, json_field
+    )
+
+    final_result = []
+    for item in json_field:
+        key = item["key"]
+        if "children" in item:
+            json_children_gpt = result_gpt.get(key, [])
+            json_children_gpt = (
+                json_children_gpt if isinstance(json_children_gpt, list) else []
+            )
+            json_children = []
+            if not json_children_gpt:
+                final_result.append({"key": key, "children": json_children})
+            else:
+                for it in json_children_gpt:
+                    for key_child in item["children"]:
+                        if not key_child["enum"]:
+                            if key_child["type"] == "string":
+                                json_children.append(
+                                    {
+                                        "key": key_child["key"],
+                                        "value": it.get(key_child["key"], ""),
+                                    }
+                                )
+                            elif key_child["type"] == "time":
+                                time_string = it.get(key_child["key"], "")
+                                result_time = parse_flexible_date(time_string)
+                                result_time = format_date_ddmmyyyy(result_time)
+                                json_children.append(
+                                    {"key": key_child["key"], "value": result_time}
+                                )
+                        else:
+                            json_children.append(
+                                {
+                                    "key": key_child["key"],
+                                    "value": result_gpt.get(key_child["key"], ""),
+                                }
+                            )
+                final_result.append({"key": key, "children": json_children})
+        else:
+            if not item["enum"]:
+                if item["type"] == "string":
+                    final_result.append({"key": key, "value": result_gpt.get(key, "")})
+                elif item["type"] == "time":
+                    time_string = result_gpt.get(key, "")
+                    result_time = parse_flexible_date(time_string)
+                    result_time = format_date_ddmmyyyy(result_time)
+                    final_result.append({"key": key, "value": result_time})
+            else:
+                final_result.append({"key": key, "value": result_gpt.get(key, "")})
+    return final_result, token_in, token_out, time_gpt
