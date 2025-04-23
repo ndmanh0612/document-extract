@@ -1,0 +1,146 @@
+import pika
+import json
+import logging
+import asyncio
+import os
+from utils import download_file, is_valid_file, send_to_webhook
+from ocr_processor import extract_cv
+from dotenv import load_dotenv
+
+# Load biến môi trường
+load_dotenv()
+
+# Cấu hình RabbitMQ
+RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
+RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
+RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "admin123")
+QUEUE_EXTRACT_CV = os.getenv("RABBITMQ_QUEUE_EXTRACT_CV", "extract_cv_task_queue")
+DLQ_CV_QUEUE = os.getenv("RABBITMQ_DLQ_CV_QUEUE", "dlq_cv_queue")
+
+# Cấu hình logging
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+
+def get_rabbitmq_connection():
+    credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+    # parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
+    # return pika.BlockingConnection(parameters)
+
+    params = pika.ConnectionParameters(
+        host=RABBITMQ_HOST,
+        credentials=credentials,
+        # port=5672,
+        heartbeat=600,
+        blocked_connection_timeout=300
+    )
+    return pika.BlockingConnection(params)
+
+def process_task(ch, method, properties, body):
+    """Xử lý OCR và gửi từng trang vào PAGE_QUEUE hoặc webhook nếu lỗi"""
+    message = json.loads(body)
+    file_url = message["file_url"]
+    transaction_id = message["transaction_id"]
+    callback_url = message.get("callback_url")  # URL webhook
+    metadata = message.get("metadata", {})
+    json_field = metadata.get("json_field", {})
+
+    logging.info(f"📂 Processing file: {file_url}")
+
+    # 1. Tải file từ URL
+    file_path = download_file(file_url)
+    if not file_path:
+        error_msg = "❌ Failed to download file"
+        logging.error(error_msg)
+        if callback_url:
+            send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": error_msg, "result_extract": ""})
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+
+    # 2. Validate file
+    is_valid, msg = is_valid_file(file_path)
+    if not is_valid:
+        logging.error(f"❌ Validation failed: {msg}")
+        if callback_url:
+            send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": msg, "result_extract": ""})
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+
+    # 3. Xử lý extract CV và gửi kết quả qua Webhook
+    logging.info(f"🔍 Running extract CV for: {file_path}")
+    result_extract, tokens_in, tokens_out, time_ocr, time_gpt = asyncio.get_event_loop().run_until_complete(extract_cv(file_path, json_field))
+    logging.info(f"🔍 Tokens in: {tokens_in}, Tokens out: {tokens_out}, Time_ocr: {time_ocr}, Time_gpt: {time_gpt}")
+
+    if not result_extract:
+        error_msg = "❌ CV process returned no result_extract"
+        logging.error(error_msg)
+        if callback_url:
+            send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": error_msg, "result_extract": ""})
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+
+    if not callback_url:
+        logging.error(f"⚠️ Missing callback_url for transaction {transaction_id}, skipping.")
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+
+    logging.info(f"📤 Sending result_extract to webhook for transaction {transaction_id}")
+
+    # Gửi webhook và kiểm tra phản hồi
+    result = send_to_webhook(
+        callback_url,
+        transaction_id,
+        {
+            "status": "success",
+            "message": "Extract CV completed successfully",
+            "result_extract": result_extract,
+            "metadata": metadata
+        }
+    )
+
+    if result == "success":
+        logging.info(f"✅ Successfully sent result_extract for transaction {transaction_id}")
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+
+    elif result == "permanent_fail":
+        logging.error(f"❌ Webhook permanently failed for transaction {transaction_id}, skipping.")
+        ch.basic_ack(delivery_tag=method.delivery_tag)  # Không retry
+
+    elif result == "retry":
+        logging.warning(f"🔄 Temporary failure, pushing result_extract {transaction_id} to DLQ.")
+
+        # Đẩy vào Dead Letter Queue (DLQ) để retry sau
+        connection = get_rabbitmq_connection()
+        channel = connection.channel()
+        channel.queue_declare(queue=DLQ_CV_QUEUE, durable=True)
+
+        dlq_message = {
+            "transaction_id": transaction_id,
+            "result_extract": result_extract,
+            "callback_url": callback_url,
+            "metadata": metadata
+        }
+
+        channel.basic_publish(
+            exchange="",
+            routing_key=DLQ_CV_QUEUE,
+            body=json.dumps(dlq_message),
+            properties=pika.BasicProperties(delivery_mode=2),
+        )
+
+        connection.close()
+        ch.basic_ack(delivery_tag=method.delivery_tag)  # Xác nhận đã xử lý
+
+
+def start_consumer():
+    """Khởi động consumer extract CV để xử lý CV"""
+    connection = get_rabbitmq_connection()
+    channel = connection.channel()
+    channel.queue_declare(queue=QUEUE_EXTRACT_CV, durable=True)
+
+    channel.basic_qos(prefetch_count=1)
+    channel.basic_consume(queue=QUEUE_EXTRACT_CV, on_message_callback=process_task)
+
+    logging.info("🚀 Waiting for extract CV tasks...")
+    channel.start_consuming()
+
+if __name__ == "__main__":
+    start_consumer()

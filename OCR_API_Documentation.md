@@ -1,20 +1,21 @@
 # 📖 Tài liệu API OCR
 **Version:** 1.0  
-**Last Updated:** March 2025  
+**Last Updated:** April 2025  
 
 ## 📌 Tổng Quan
-Hệ thống OCR xử lý tài liệu ảnh và PDF thông qua RabbitMQ, gồm 3 thành phần chính:  
+Hệ thống OCR xử lý tài liệu, Extract CV ảnh và PDF thông qua RabbitMQ, gồm các thành phần chính:  
 1. **Publisher**: Nhận request OCR từ API và đẩy vào RabbitMQ.  
-2. **Consumer 1**: Nhận task từ RabbitMQ, xử lý OCR, và gửi từng trang vào hàng đợi tiếp theo.  
-3. **Consumer 2**: Nhận từng trang OCR từ hàng đợi và gửi kết quả qua webhook.  
+2. **Consumer_OCR**: Nhận task OCR từ RabbitMQ, xử lý OCR, và gửi từng trang vào hàng đợi Page.  
+3. **Consumer_Page**: Nhận từng trang OCR từ hàng đợi Page và gửi kết quả qua webhook.
+4. **Consumer_CV**: Nhận task Extract CV từ API, xử lý OCR, extract thông tin và gửi kết quả qua webhook
 
 ---  
 
 ## 🚀 1. Publisher API (FastAPI)
 ### **1.1. Gửi yêu cầu OCR**
 **Endpoint:**  
-`POST /submit`  
-**Mô tả:** Gửi yêu cầu OCR cho file, đẩy task vào RabbitMQ.  
+`POST/submit_ocr`  
+**Mô tả:** Gửi yêu cầu OCR cho file, đẩy task vào RabbitMQ.
 
 **Request Body:**  
 ```json
@@ -35,7 +36,36 @@ Hệ thống OCR xử lý tài liệu ảnh và PDF thông qua RabbitMQ, gồm 3
 ```
 
 **Lưu ý:**  
-- Nếu `callback_url` không hợp lệ, API sẽ trả lỗi `400 Bad Request`.  
+- Nếu `callback_url` không hợp lệ, API sẽ trả lỗi `400 Bad Request`.
+
+### **1.2. Gửi yêu cầu Extract CV**
+**Endpoint:**  
+`POST/extract_cv`  
+**Mô tả:** Gửi yêu cầu Extract CV cho file, danh sách các trường thông tin cần bóc: json_field đẩy task vào RabbitMQ.  
+
+**Request Body:**  
+```json
+{
+    "file_url": "https://example.com/sample.pdf",
+    "transaction_id": "123456",
+    "callback_url": "https://webhook.site/your-callback-url",
+    "metadata": {
+        "json_field": "danh sách object các trường thông tin cần bóc"
+    }
+}
+```
+
+**Response:**  
+```json
+{
+    "error": True | False
+    "message": "Task submitted successfully",
+    "transaction_id": "123456"
+}
+```
+
+**Lưu ý:**  
+- Nếu `callback_url` không hợp lệ, API sẽ trả lỗi `400 Bad Request`.
 
 ---  
 
@@ -44,19 +74,21 @@ Hệ thống sử dụng 3 queue chính:
 
 | Queue Name | Vai Trò |
 |------------|---------|
-| `ocr_task_queue` | Nhận task OCR từ Publisher |
-| `ocr_page_queue` | Chứa từng trang OCR từ Consumer 1 |
-| `ocr_dlq_queue` | Dead Letter Queue (DLQ) lưu trang lỗi |
+| `ocr_queue` | Nhận task OCR từ Publisher |
+| `page_queue` | Chứa từng trang OCR từ Consumer 1 |
+| `dlq_ocr_queue` | Dead Letter Queue (DLQ) lưu trang lỗi của OCR |
+| `extract_cv_task_queue` | Nhận task Extract CV từ Publisher |
+| `dlq_cv_queue` | Dead Letter Queue (DLQ) lưu trang lỗi của Extract CV |
 
 ---
 
-## 🔍 3. Consumer 1 - Xử Lý OCR
+## 🔍 3. Consumer_OCR - Xử Lý OCR
 **Luồng xử lý:**  
-1. Lấy task từ `ocr_task_queue`.  
+1. Lấy task từ `ocr_queue`.  
 2. Tải file từ URL.  
 3. Kiểm tra định dạng file.  
 4. Chạy OCR, tách thành từng trang.  
-5. Đẩy từng trang vào `ocr_page_queue`.  
+5. Đẩy từng trang vào `page_queue`.  
 
 **Xử lý lỗi:**  
 - Nếu **file không tải được**: Gửi webhook với status `"failed"` và message `"File download failed"`.
@@ -75,11 +107,11 @@ Hệ thống sử dụng 3 queue chính:
 
 ---  
 
-## 📤 4. Consumer 2 - Gửi Webhook  
+## 📤 4. Consumer_Page - Gửi từng trang kết quả qua Webhook  
 **Luồng xử lý:**  
-1. Lấy từng trang OCR từ `ocr_page_queue`.  
+1. Lấy từng trang OCR từ `page_queue`.
 2. Gửi dữ liệu đến `callback_url`.  
-3. Nếu gửi thất bại, retry hoặc đẩy vào `ocr_dlq_queue`.  
+3. Nếu gửi thất bại, retry hoặc đẩy vào `dlq_ocr_queue`.  
 
 **Webhook Payload:**  
 ```json
@@ -88,6 +120,28 @@ Hệ thống sử dụng 3 queue chính:
     "status": "success",
     "message": "OCR completed successfully",
     "pages": {"page_number": 1, "text": "Nội dung trang 1"}
+}
+```
+
+**Xử lý lỗi:**  
+- Nếu webhook thất bại tạm thời: Retry.  
+- Nếu webhook thất bại vĩnh viễn: Bỏ qua hoặc báo lỗi.  
+
+---  
+
+## 📤 4. Consumer_CV - Xử lý Extract CV và gửi kết quả qua Webhook  
+**Luồng xử lý:**  
+1. Lấy từng trang OCR từ `extract_cv_task_queue`.
+2. Gửi dữ liệu đến `callback_url`.  
+3. Nếu gửi thất bại, retry hoặc đẩy vào `dlq_cv_queue`.  
+
+**Webhook Payload:**  
+```json
+{
+    "transaction_id": "123456",
+    "status": "success",
+    "message": "Extract CV completed successfully",
+    "result_extract": "Kết quả trích xuất thông tin"
 }
 ```
 

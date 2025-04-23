@@ -4,9 +4,7 @@ import logging
 import asyncio
 import os
 from utils import download_file, is_valid_file, send_to_webhook
-from ocr_processor import process_ocr  
-from surya.recognition import RecognitionPredictor
-from surya.detection import DetectionPredictor
+from ocr_processor import process_ocr
 from dotenv import load_dotenv
 
 # Load biến môi trường
@@ -16,15 +14,30 @@ load_dotenv()
 RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
 RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
 RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "admin123")
-TASK_QUEUE = os.getenv("TASK_QUEUE", "ocr_task_queue")
-PAGE_QUEUE = os.getenv("PAGE_QUEUE", "ocr_page_queue")
+QUEUE_OCR = os.getenv("RABBITMQ_QUEUE_OCR", "ocr_queue")
+PAGE_QUEUE = os.getenv("RABBITMQ_PAGE_QUEUE", "page_queue")
 
 # Cấu hình logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
-# Load model
-recognition_predictor = RecognitionPredictor()
-detection_predictor = DetectionPredictor()
+def get_rabbitmq_connection():
+    credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+    # parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
+    # return pika.BlockingConnection(parameters)
+
+    params = pika.ConnectionParameters(
+        host=RABBITMQ_HOST,
+        credentials=credentials,
+        port=5672,
+        connection_attempts=3,
+        retry_delay=5,
+        socket_timeout=10,
+        heartbeat=600,
+        blocked_connection_timeout=300
+    )
+    return pika.BlockingConnection(params)
+    
+    
 
 def process_task(ch, method, properties, body):
     """Xử lý OCR và gửi từng trang vào PAGE_QUEUE hoặc webhook nếu lỗi"""
@@ -57,7 +70,8 @@ def process_task(ch, method, properties, body):
 
     # 3. Xử lý OCR & Gửi vào PAGE_QUEUE
     logging.info(f"🔍 Running OCR for: {file_path}")
-    pages = asyncio.get_event_loop().run_until_complete(process_ocr(file_path, recognition_predictor, detection_predictor))
+    pages, time_ocr = asyncio.get_event_loop().run_until_complete(process_ocr(file_path))
+    logging.info(f"🔍 Time_ocr: {time_ocr}")
 
     if not pages:
         error_msg = "❌ OCR process returned no text"
@@ -68,8 +82,15 @@ def process_task(ch, method, properties, body):
         return
 
     credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
-    parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
-    connection = pika.BlockingConnection(parameters)
+    # parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
+    params = pika.ConnectionParameters(
+        host=RABBITMQ_HOST,
+        credentials=credentials,
+        # port=5672,
+        heartbeat=600,
+        blocked_connection_timeout=300
+    )
+    connection = pika.BlockingConnection(params)
     channel = connection.channel()
     channel.queue_declare(queue=PAGE_QUEUE, durable=True)
 
@@ -94,14 +115,12 @@ def process_task(ch, method, properties, body):
 
 def start_consumer():
     """Khởi động consumer chính để xử lý OCR"""
-    credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
-    parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
-    connection = pika.BlockingConnection(parameters)
+    connection = get_rabbitmq_connection()
     channel = connection.channel()
-    channel.queue_declare(queue=TASK_QUEUE, durable=True)
+    channel.queue_declare(queue=QUEUE_OCR, durable=True)
 
     channel.basic_qos(prefetch_count=1)
-    channel.basic_consume(queue=TASK_QUEUE, on_message_callback=process_task)
+    channel.basic_consume(queue=QUEUE_OCR, on_message_callback=process_task)
 
     logging.info("🚀 Waiting for OCR tasks...")
     channel.start_consuming()
