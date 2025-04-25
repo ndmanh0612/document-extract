@@ -16,46 +16,6 @@ load_dotenv()
 api_key = os.getenv('OPENAI_API_KEY')
 client = OpenAI(api_key=api_key)
 
-from datetime import datetime
-from dateutil import parser
-
-def parse_flexible_date(date_str):
-    date_str = date_str.strip().replace(',', '').replace('_', ' ')
-    for sep in ['.', '-', '/', ' ']:
-        date_str = date_str.replace(sep, ' ')
-
-    parts = date_str.split()
-    parts = [p for p in parts if p]  # loại bỏ phần rỗng
-
-    try:
-        # Trường hợp chỉ có 1 phần: giả định là năm
-        if len(parts) == 1 and parts[0].isdigit():
-            year = int(parts[0])
-            return datetime(year, 1, 1)
-
-        # Trường hợp có 2 phần: tháng và năm
-        if len(parts) == 2:
-            p1, p2 = int(parts[0]), int(parts[1])
-            if p1 > 12:
-                return datetime(p1, p2, 1)  # YYYY MM
-            elif p2 > 12:
-                return datetime(p2, p1, 1)  # MM YYYY
-            else:
-                return datetime(p2, p1, 1)  # Ưu tiên MM YYYY nếu không rõ
-
-        # Trường hợp 3 phần trở lên: dùng parser
-        if len(parts) >= 3:
-            dt = parser.parse(' '.join(parts), dayfirst=True)
-            return dt
-
-    except Exception as e:
-        print(f"Không thể parse ngày: {date_str} - Lỗi: {e}")
-        return None
-
-# Hàm định dạng lại đầu ra thành dd/mm/yyyy
-def format_date_ddmmyyyy(dt):
-    return dt.strftime("%d/%m/%Y") if dt else ""
-
 DEFAULT_PARSE_IMAGE_SYSTEM_PROMT = r"""You are an AI assistant that processes images. Your task is to transcribe the content from the image into markdown format.
 
 1. Do not use any '#' for a), b), c),... etc or 1), 2), 3),...etc
@@ -461,59 +421,29 @@ PROMPT_EXTRACT_DYNAMIC_FIELD = """Bạn là một chuyên gia trong việc phân
 2. Xác định rõ các **tiêu đề mục** (heading) trong sơ yếu lý lịch để phân đoạn văn bản đúng ngữ cảnh:
     - Các tiêu đề có thể viết in hoa hoặc thường, đôi khi đi kèm số thứ tự hoặc dấu phân cách.
     - Ví dụ: "KINH NGHIỆM LÀM VIỆC", "WORK EXPERIENCE", "HỌC VẤN", "EDUCATION", "SKILLS", "KỸ NĂNG", "THÔNG TIN LIÊN HỆ", "OBJECTIVE", "SUMMARY", "PROJECT", "CERTIFICATES", v.v.
-    
-3. Phân biệt rõ ràng các trường thông tin có thể gây nhầm lẫn:
-    - **Số điện thoại**:
-        + Thường bắt đầu bằng các đầu số di động như 03x, 05x, 07x, 08x, 09x hoặc định dạng quốc tế +[mã quốc gia][số điện thoại]
-        + Gồm 10 chữ số (với định dạng Việt Nam), hoặc có thể có khoảng trắng, dấu gạch ngang (-), hoặc ký tự lỗi khi OCR.
-        + Thường xuất hiện gần các thông tin cá nhân như: Địa chỉ, Email, Ngày sinh.
-        + Có thể nằm cạnh icon hình điện thoại hoặc biểu tượng đặc trưng khi scan.
-    
-    - **Căn cước công dân / Chứng minh thư / Hộ chiếu**:
-        + Là một dãy số có từ 9 đến 12 chữ số.
-        + Thường đi kèm với các từ khóa như: `Số CMND`, `CMND`, `Số CCCD`, `CCCD`, `Căn cước công dân`, `Số hộ chiếu`, `Passport`, `Giấy tờ tùy thân`, hoặc các nhãn rõ ràng khác.
-        + Ít khi nằm gần các thông tin như địa chỉ, email hoặc số điện thoại.
-        + Thường đi kèm thông tin ngày cấp, nơi cấp, đôi khi có định dạng `Số: XXXXXXXX`, `Số CCCD: XXXXXXXXXX`.
         
-    👉 Nếu một chuỗi số có thể là cả số điện thoại hoặc căn cước, hãy ưu tiên lựa chọn dựa trên:
-        - Ngữ cảnh xung quanh.
-        - Từ khóa hoặc nhãn trực tiếp đi kèm.
-        - Vị trí trong bố cục: nếu nằm ở phần đầu trang, gần tên, ngày sinh → nhiều khả năng là số CCCD. Nếu nằm ở phần thông tin liên hệ → có thể là số điện thoại.
-        
-    - **Địa chỉ chỗ ở và thường trú:**
-        + Nếu văn bản có chứa từ khóa như `Thường trú`, `Địa chỉ thường trú`, thì trích vào trường `"thuong_tru"`
-        + Nếu văn bản có từ khóa như `Chỗ ở hiện nay`, `Địa chỉ hiện tại`, `Nơi ở hiện tại`, thì trích vào `"cho_o_hien_nay"`
-        + Nếu không có nhãn rõ ràng, **ưu tiên gán vào `"cho_o_hien_nay"`** vì phần lớn ứng viên chỉ ghi địa chỉ hiện tại.
+3. Xác định rõ cấu trúc Template và tất cả các trường cần bóc thông tin trong danh sách:
+    - Template là danh sách các trường thông tin cần bóc tách, mỗi trường là một đối tượng object có đầy đủ 'title': tên trường, 'description': mô tả của trường, 'type': định dạng dữ liệu kiểu của trường.
+        + Với những trường có 'type' là 'object' thì sẽ có thêm 1 khóa 'properties' để định nghĩa các thuộc tính của object đó.
+        + Với những trường có 'type' là 'arr' thì sẽ có thêm 1 khóa là 'children' để định nghĩa các phần tử trong danh sách. 'arr' BẮT BUỘC PHẢI kết hợp với 'type' khác gọi là 'type_child' để định nghĩa kiểu dữ liệu trả về của từng phần tử trong danh sách. Lúc này, tham chiếu đến 'type_child' để xác định mô tả và kiểu dữ liệu trả về của 'type_child', mỗi phần tử trong danh sách BẮT BUỘC PHẢI đúng kiểu dữ liệu 'type_child'.
+        + Ví dụ: nếu 'project_work' là danh sách các công việc thực hiện khi làm 1 dự án, kiểu trả về là List[str], thì arr[project_work]: là danh sách của các 'project_work', tức là danh sách của danh sách, BẮT BUỘC phải ép kiểu các phần tử đúng về định dạng của 'project_work', kết quả trả về CHỈ lấy value của 'type' chứ không lấy 'type' và TUYỆT ĐỐI không được bịa thêm kiểu trả về hoặc các thông tin khác.
+    - Danh sách định dạng các kiểu dữ liệu của trường được định nghĩa bên dưới, BẮT BUỘC PHẢI trả về đúng định dạng kiểu của trường.
     
-    - **Thông tin thời gian**:
-        + Nếu chỉ có một mốc thời gian đơn lẻ (ví dụ: “Đại học Bách Khoa (2020)”) thì mặc định đó là **thời điểm kết thúc**.
-        + Nếu có cả khoảng thời gian (ví dụ: “2016-2020”), thì phải hiểu đó là khoảng thời gian, bắt đầu từ 2016 và kết thúc vào 2020.
-        + Các giá trị không được ngược logic thời gian, ví dụ: thời gian bắt đầu phải luôn nhỏ hơn thời gian kết thúc.
-        
-    - **Thông tin liên hệ**:
-        + Sơ yếu lý lịch có thể có thông tin cá nhân của nhiều người, ví dụ: ứng viên, người tham chiếu, người thân, ..., bạn PHẢI phân tích kỹ thông tin về số điện thoại, email, các thông tin cá nhân và trích xuất chính xác, TUYỆT ĐỐI KHÔNG trích xuất nhầm thông tin của người này vào người khác.
-        
-    - **Công ty và dự án**:
-        + Phân biệt rõ ràng tên công ty và dự án người đó tham gia làm việc, dự án không phải công ty, để trích xuất chính xác
-
-4. Xác định rõ cấu trúc Template và tất cả các trường cần bóc thông tin trong danh sách:
-    - Template là danh sách các trường thông tin cần bóc tách, mỗi trường có thể là đối tượng object đơn, hoặc là danh sách các đối tượng object.
-    - Với các trường là đối tượng object đơn thì mỗi object đã có đầy đủ 'key': tên của trường, 'description': mô tả thông tin trường, 'type': kiểu thông tin của trường, và 'enum': danh giá các giá trị hợp lệ của trường thông tin đấy.
-    - Với các trường là danh sách các đối tượng object thì mỗi trường đó có 'key': tên của trường, 'description': mô tả thông tin trường, 'children': danh sách các đối tượng object đơn.
-    
-5. Trích xuất nội dung thông tin các trường và trả kết quả theo template:
+4. Trích xuất nội dung thông tin các trường và trả kết quả theo template:
     - Từ cấu trúc Template và thông tin các trường cần bóc tách đã được xác định ở bước trước, trích xuất thông tin và trả về kết quả theo đúng Template:
-        + Với các trường object đơn: bỏ 'description', 'type', 'enum', thay bằng 'value': kết quả bóc tách thông tin trường đó.
-        + Với các trường là danh sách object: bỏ 'description', giữ nguyên 'children' là danh sách kết quả trả về, mỗi object đơn xử lý tương tự như trước
-            - Ví dụ:
-            - Kết quả của trường object đơn: {{'key': 'ho_ten', 'value': 'Nguyễn Văn A'}}
-            - Kết quả của trường danh sách object: {{'key': 'hoc_van', 'children': [{{'truong_dao_tao': 'Bách khoa Hà Nội', 'chuyen_nganh': 'Công nghệ thông tin'}}, {{'truong_dao_tao': 'Kinh tế quốc dân', 'chuyen_nganh': 'Kinh tế đối ngoại'}}, {{'truong_dao_tao': 'Thương Mại', 'chuyen_nganh': 'Kinh tế quốc tế'}}
+        + Với trường là không có type là arr thì trả về {{'tên title': 'nội dung trích xuất'}}
+        + Với trường có type là arr thì trả về {{'tên title': [nội dung từng phần tử]}}
+    - Trích xuất nội dung tương ứng với từng trường, khi nhiều trường có cùng kiểu dữ liệu 'type' thì hãy sử dụng `description` để hiểu ngữ cảnh và tìm thông tin đúng, đảm bảo phân biệt chính xác.
+        + Ví dụ: Tên của ứng viên có 'type' là 'name', tên của người giới thiệu cũng có 'type' là 'name' thì BẮT BUỘC PHẢI dựa vào 'title' và 'description', nếu không có 'description' thì PHẢI dựa vào ngữ cảnh thông tin xung quanh để phân biệt và trích xuất đúng tên.
+        + Làm tương tự với các 'type' khác, ví dụ 'phone', 'email'.
     - TUYỆT ĐỐI KHÔNG áp đặt, diễn giải hoặc suy luận thông tin từ văn bản gốc, mà vốn dĩ nó không có trong văn bản gốc.
-    - Với các trường object có enum là một danh sách các giá trị thì kết quả trả về BẮT BUỘC PHẢI là 1 trong các giá trị của enum, nếu không thì trả về giá trị rỗng ''.
     - Giữ nguyên chính tả và cách viết gốc từ văn bản OCR (trừ khi sai lỗi hiển nhiên như ký tự đặc biệt lỗi).
     - Chấp nhận các từ khóa tiếng Anh như: `SKILLS`, `OBJECTIVE`, `CERTIFICATES`, `HOBBIES`, `STRENGTHS`, `AWARDS`, `ACTIVITIES`, `INTERESTS`... để trích xuất thông tin chính xác.
     - Không được bỏ sót bất kỳ thông tin nào có trong đoạn văn OCR.
     - Trường nào không có thông tin trong đoạn văn bản OCR thì để là rỗng.
+
+DANH SÁCH CÁC KIỂU DỮ LIỆU:
+{LIST_TYPE}
 
 TEMPLATE DANH SÁCH CÁC TRƯỜNG CẦN BÓC TÁCH:
 {LIST_FIELD}
@@ -716,10 +646,10 @@ def extract_field(text):
     return results_all, total_completion_tokens, total_prompt_tokens
 
 
-def dynamic_extract_field(text_ocr, json_field):
+def dynamic_extract_field(text_ocr, json_field, json_type):
     s_time = time.time()
     prompt = PROMPT_EXTRACT_DYNAMIC_FIELD.format(
-        RESULT_OCR=text_ocr, LIST_FIELD=json_field
+        RESULT_OCR=text_ocr, LIST_FIELD=json_field, LIST_TYPE=json_type
     )
     try:
         response = client.chat.completions.create(
@@ -740,60 +670,8 @@ def dynamic_extract_field(text_ocr, json_field):
         return str(e), "", "", ""
 
 
-def process_dynamic_field(text_ocr, json_field):
-    if not isinstance(json_field, list):
-        return "json_field phải là list các trường cần bóc"
-
+def process_dynamic_field(text_ocr, json_field, json_type):
     result_gpt, token_in, token_out, time_gpt = dynamic_extract_field(
-        text_ocr, json_field
+        text_ocr, json_field, json_type
     )
-
-    final_result = []
-    for item in json_field:
-        key = item["key"]
-        if "children" in item:
-            json_children_gpt = result_gpt.get(key, [])
-            json_children_gpt = (
-                json_children_gpt if isinstance(json_children_gpt, list) else []
-            )
-            json_children = []
-            if not json_children_gpt:
-                final_result.append({"key": key, "children": json_children})
-            else:
-                for it in json_children_gpt:
-                    for key_child in item["children"]:
-                        if not key_child["enum"]:
-                            if key_child["type"] == "string":
-                                json_children.append(
-                                    {
-                                        "key": key_child["key"],
-                                        "value": it.get(key_child["key"], ""),
-                                    }
-                                )
-                            elif key_child["type"] == "time":
-                                time_string = it.get(key_child["key"], "")
-                                result_time = parse_flexible_date(time_string)
-                                result_time = format_date_ddmmyyyy(result_time)
-                                json_children.append(
-                                    {"key": key_child["key"], "value": result_time}
-                                )
-                        else:
-                            json_children.append(
-                                {
-                                    "key": key_child["key"],
-                                    "value": result_gpt.get(key_child["key"], ""),
-                                }
-                            )
-                final_result.append({"key": key, "children": json_children})
-        else:
-            if not item["enum"]:
-                if item["type"] == "string":
-                    final_result.append({"key": key, "value": result_gpt.get(key, "")})
-                elif item["type"] == "time":
-                    time_string = result_gpt.get(key, "")
-                    result_time = parse_flexible_date(time_string)
-                    result_time = format_date_ddmmyyyy(result_time)
-                    final_result.append({"key": key, "value": result_time})
-            else:
-                final_result.append({"key": key, "value": result_gpt.get(key, "")})
-    return final_result, token_in, token_out, time_gpt
+    return result_gpt, token_in, token_out, time_gpt

@@ -8,6 +8,9 @@ from functions.call_gpt import gpt_ocr_page_table
 from functions.vietocr_doctr import VietOCRDoctrPredictor
 from vietocr.tool.config import Cfg
 from doclayout_yolo import YOLOv10
+import os
+import base64
+from io import BytesIO
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -36,12 +39,29 @@ def infer_ocr(images, use_gpt=True):
     ----------
     full_text : List[str]
         nội dung của từng ảnh
+    base64_avatars : List[base64]
+        danh sách ảnh base64
     """
     img_list_np = [np.array(img) for img in images]
 
-    list_tables_page, list_layout_page = detect_layout(
+    list_tables_page, list_layout_page, list_avatar_page = detect_layout(
         img_list_np, model_doclayout, device
     )
+
+    image_avatars = []
+    for image, list_avatar in zip(images, list_avatar_page):
+        for avatar in list_avatar:
+            x1, y1, x2, y2 = avatar
+            image_avatar = image.crop((x1, y1, x2, y2))
+            image_avatars.append(image_avatar)
+
+    base64_avatars = []
+
+    for idx, image in enumerate(image_avatars):
+        buffer = BytesIO()
+        image.save(buffer, format="PNG")
+        img_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+        base64_avatars.append(img_base64)
 
     if not use_gpt: # Không sử dụng gpt bóc các trang có bảng
         processed_images = []  # ảnh sau khi che bảng
@@ -112,7 +132,7 @@ def infer_ocr(images, use_gpt=True):
             page_tables,
         )
 
-        return full_text
+        return full_text, base64_avatars
 
     else: # Dùng gpt để bóc các trang có bảng
         full_text = [""] * len(images)
@@ -192,6 +212,6 @@ def infer_ocr(images, use_gpt=True):
             else:
                 full_text[id] = results["gpt_texts"][id_gpt]
                 id_gpt += 1
-        return full_text
+        return full_text, base64_avatars
 
 

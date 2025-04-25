@@ -40,6 +40,8 @@ def detect_layout(img_list_np, model_doclayout_table, device):
         danh sách tọa độ các bảng trong từng trang.
     batch_layout_results : List[List[{'bbox': bbox}]]
         danh sách tọa độ các box layout trong từng trang.
+    batch_avatar_results : List[List[bbox]]
+        danh sách tọa độ các ảnh avatar trong từng trang.
     """
     try:
         img_list_bgr = [cv2.cvtColor(img, cv2.COLOR_BGR2RGB) for img in img_list_np]
@@ -57,18 +59,24 @@ def detect_layout(img_list_np, model_doclayout_table, device):
             batch_table_results.append(table_result)
 
         batch_layout_results = []
+        batch_avatar_results = []
         results_layouts = yolov8n_layout.predict(
             img_list_bgr, imgsz=1024, device=device, conf=0.4, iou=0.01, verbose=False
         )
         for det_res in results_layouts:
             layout_result = []
+            list_avatar = []
             for box in det_res.boxes:
-                if det_res.names[int(box.cls[0])] != "image":
+                if det_res.names[int(box.cls[0])] == "image":
+                    x1, y1, x2, y2 = map(float, box.xyxy[0])
+                    list_avatar.append((x1, y1, x2, y2))
+                else:
                     x1, y1, x2, y2 = map(float, box.xyxy[0])
                     layout_result.append({"bbox": (x1, y1, x2, y2)})
             batch_layout_results.append(layout_result)
+            batch_avatar_results.append(list_avatar)
 
-        return batch_table_results, batch_layout_results
+        return batch_table_results, batch_layout_results, batch_avatar_results
 
     except Exception as e:
         raise ValueError(f"Lỗi detect layout của ảnh: {e}")
@@ -104,58 +112,69 @@ def post_process_layout(
     full_text : List[str]
         danh sách nội dung các trang đã ghép bảng và text
     """
-    if not ocr_texts and not text_positions:
-        return []
+    # Kiểm tra số lượng các phần tử của mảng bằng nhau
+    assert len(ocr_texts) == len(list_layout_page), "Danh sách text trang và danh sách layout trang không bằng nhau"
+    if table_markdowns:
+        assert len(table_markdowns) == len(page_tables), "Danh sách text của bảng và danh sách vị trí của bảng không bằng nhau"
+
     page_texts = []
     for ocr_text, text_position, layout_page in zip(
         ocr_texts, text_positions, list_layout_page
     ):
-        # Gộp lại để sort
-        combined = list(zip(text_position, ocr_text))
+        if not ocr_text:
+            page_texts.append([])
+        else:
+            # Gộp lại để sort
+            combined = list(zip(text_position, ocr_text))
 
-        # Sort theo y1 (trên xuống), rồi x1 (trái sang phải)
-        combined_sorted = sorted(combined, key=lambda item: (item[0][1], item[0][0]))
+            # Sort theo y1 (trên xuống), rồi x1 (trái sang phải)
+            combined_sorted = sorted(combined, key=lambda item: (item[0][1], item[0][0]))
 
-        # Tách kết quả
-        sorted_boxes = [item[0] for item in combined_sorted]
-        sorted_texts = [item[1] for item in combined_sorted]
+            # Tách kết quả
+            sorted_boxes = [item[0] for item in combined_sorted]
+            sorted_texts = [item[1] for item in combined_sorted]
 
-        new_bbox = []
-        for layout in layout_page:
-            layout["texts"] = []
-        for text, position in zip(sorted_texts, sorted_boxes):
-            text_box = box(*position)
-            area_text = text_box.area
-            candidate_layouts = []
-
+            new_bbox = []
             for layout in layout_page:
-                layout_box = box(*layout["bbox"])
-                area_intersection = layout_box.intersection(text_box).area
+                layout["texts"] = []
+            for text, position in zip(sorted_texts, sorted_boxes):
+                text_box = box(*position)
+                area_text = text_box.area
+                candidate_layouts = []
 
-                if area_intersection / area_text > 0.4:
-                    candidate_layouts.append((layout, layout_box, area_intersection))
+                for layout in layout_page:
+                    layout_box = box(*layout["bbox"])
+                    area_intersection = layout_box.intersection(text_box).area
 
-            # Nếu có nhiều layout thỏa mãn, chọn layout lớn nhất có thể
-            if candidate_layouts:
-                best_layout = max(candidate_layouts, key=lambda x: x[1].area)[0]
-                best_layout["texts"].append(text)
-            else:
-                new_bbox.append((position, text))
-        for layout in layout_page:
-            if layout["texts"]:
-                new_bbox.append((layout["bbox"], "\n".join(layout["texts"])))
-        page_texts.append(new_bbox)
+                    if area_intersection / area_text > 0.4:
+                        candidate_layouts.append((layout, layout_box, area_intersection))
+
+                # Nếu có nhiều layout thỏa mãn, chọn layout lớn nhất có thể
+                if candidate_layouts:
+                    best_layout = max(candidate_layouts, key=lambda x: x[1].area)[0]
+                    best_layout["texts"].append(text)
+                # Nếu không thì là 1 layout riêng
+                else:
+                    new_bbox.append((position, text))
+            for layout in layout_page:
+                if layout["texts"]:
+                    new_bbox.append((layout["bbox"], "\n".join(layout["texts"])))
+            page_texts.append(new_bbox)
     if table_markdowns is not None:
         for table_markdown, tables_position, page_table in zip(
             table_markdowns, table_positions, page_tables
         ):
-            page_texts[page_table].append((tables_position, table_markdown))
+            if table_markdown:
+                page_texts[page_table].append((tables_position, table_markdown))
 
     full_text = []
     for idx, boxes in enumerate(page_texts):
-        sorted_boxes = sorted(boxes, key=lambda box: (box[0][1], box[0][0]))
-        page_text = "\n".join(box[-1] for box in sorted_boxes)
-        full_text.append(page_text)
+        if not boxes:
+            full_text.append("")
+        else:
+            sorted_boxes = sorted(boxes, key=lambda box: (box[0][1], box[0][0]))
+            page_text = "\n".join(box[-1] for box in sorted_boxes)
+            full_text.append(page_text)
 
     return full_text
 
@@ -337,6 +356,9 @@ def table_recognition(list_image, text_images):
     table_texts : List[str]
         danh sách nội dung từng ảnh bảng
     """
+    # Kiểm tra list_images và text_images có cùng số phần tử
+    assert len(list_image) == len(text_images), "Danh sách ảnh bảng và text của ảnh bảng không bằng nhau"
+
     table_predictions = surya_table_predictor(list_image, batch_size=32)
     table_texts = []
     for table, (texts, text_positions) in zip(table_predictions, text_images):
@@ -373,7 +395,7 @@ def table_recognition(list_image, text_images):
                         intersection_area = cell_bbox.intersection(text_bbox).area
                         iou = intersection_area / text_area if text_area > 0 else 0
 
-                        if iou >= best_iou:
+                        if iou > best_iou:
                             best_iou = iou
                             best_cell = cell
                 
