@@ -18,13 +18,14 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 
 def get_rabbitmq_connection():
     credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
-    # parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
-    # return pika.BlockingConnection(parameters)
 
     params = pika.ConnectionParameters(
         host=RABBITMQ_HOST,
         credentials=credentials,
-        # port=5672,
+        port=5672,
+        connection_attempts=3,
+        retry_delay=5,
+        socket_timeout=10,
         heartbeat=600,
         blocked_connection_timeout=300
     )

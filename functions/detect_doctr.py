@@ -92,18 +92,22 @@ def detect_text_boxes_batch(images, y_threshold_ratio=0.65, horizontal_threshold
     all_boxes : List[List[bbox]]
         danh sách các box text của từng bảng
     """
-    processed_images = [np.array(img.convert("RGB")) for img in images]
-    detections = det_model(processed_images)
+    try:
+        processed_images = [np.array(img.convert("RGB")) for img in images]
+        detections = det_model(processed_images)
 
-    all_boxes = []
-    for i, det in enumerate(detections):
-        h, w = images[i].size[::-1]
-        boxes_norm = det["words"][:, :4]
-        boxes = (boxes_norm * np.array([w, h, w, h])).astype(int)
-        sorted_boxes = group_boxes_by_line_and_sub_lines(boxes, y_threshold_ratio, horizontal_threshold)
-        all_boxes.append(sorted_boxes)
+        all_boxes = []
+        for i, det in enumerate(detections):
+            h, w = images[i].size[::-1]
+            boxes_norm = det["words"][:, :4]
+            boxes = (boxes_norm * np.array([w, h, w, h])).astype(int)
+            sorted_boxes = group_boxes_by_line_and_sub_lines(boxes, y_threshold_ratio, horizontal_threshold)
+            all_boxes.append(sorted_boxes)
 
-    return all_boxes
+        return all_boxes
+    except Exception as e:
+        print(f"Lỗi trong việc detect box text của ảnh không có bảng")
+        raise e
 
 def detect_table_boxes_batch(images, y_threshold_ratio=0.2, horizontal_threshold=0.5):
     """Detect các box text trong ảnh bảng
@@ -122,18 +126,22 @@ def detect_table_boxes_batch(images, y_threshold_ratio=0.2, horizontal_threshold
     all_boxes : List[List[bbox]]
         danh sách các box text của từng bảng
     """
-    processed_images = [np.array(img.convert("RGB")) for img in images]
-    detections = det_model(processed_images)
+    try:
+        processed_images = [np.array(img.convert("RGB")) for img in images]
+        detections = det_model(processed_images)
 
-    all_boxes = []
-    for i, det in enumerate(detections):
-        h, w = images[i].size[::-1]
-        boxes_norm = det["words"][:, :4]
-        boxes = (boxes_norm * np.array([w, h, w, h])).astype(int)
-        sorted_boxes = group_boxes_by_line_and_sub_lines(boxes, y_threshold_ratio, horizontal_threshold)
-        all_boxes.append(sorted_boxes)
+        all_boxes = []
+        for i, det in enumerate(detections):
+            h, w = images[i].size[::-1]
+            boxes_norm = det["words"][:, :4]
+            boxes = (boxes_norm * np.array([w, h, w, h])).astype(int)
+            sorted_boxes = group_boxes_by_line_and_sub_lines(boxes, y_threshold_ratio, horizontal_threshold)
+            all_boxes.append(sorted_boxes)
 
-    return all_boxes
+        return all_boxes
+    except Exception as e:
+        print(f"Lỗi trong việc detect box text của ảnh bảng")
+        raise e
 
 # def draw_boxes_on_images(images, all_boxes, output_folder="/mnt/chientm/output"):
 #     for i, (img, boxes) in enumerate(zip(images, all_boxes)):

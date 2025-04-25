@@ -36,6 +36,7 @@ opencv-python==4.10.0.84
 scikit-learn==1.6.1
 ultralytics==8.0.196
 typing==3.7.4.3
+dill==0.4.0
 
 
 

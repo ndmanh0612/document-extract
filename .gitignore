@@ -91,4 +91,9 @@ venv.bak/
 .mypy_cache/
 .dmypy.json
 dmypy.json
-ventest/
+venocr/
+.env
+Makefile
+delete_message_in_queue.py
+json_field.json
+test_extract.py

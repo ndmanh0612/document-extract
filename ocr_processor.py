@@ -1,15 +1,71 @@
 import aiofiles
 import asyncio
+import json
+import logging
 from pathlib import Path
 from functions.utils import run_ocr
 from functions.call_gpt import extract_field, process_dynamic_field
+
+def collect_types(fields):
+    types = set()
+
+    def traverse(field):
+        field_type = field.get("type", "")
+        if field_type:
+            # Nếu là mảng: arr[xxx]
+            if field_type.startswith("arr["):
+                # Trích riêng type bên trong arr[...]
+                inner_type = field_type[4:-1]  # Lấy xxx từ arr[xxx]
+                types.add(inner_type)
+                if "children" in field:
+                    for child in field["children"]:
+                        traverse(child)
+            elif field_type == "object" and "properties" in field:
+                for prop in field["properties"]:
+                    traverse(prop)
+            else:
+                types.add(field_type)
+
+
+    for field in fields:
+        traverse(field)
+
+    return types
+
+def replace_avatar_keys(obj, list_key_avatar, base64_avatars):
+    for key_avatar in list_key_avatar:
+        if isinstance(obj, dict):
+            for key in obj:
+                if key == key_avatar:
+                    obj[key] = base64_avatars
+                else:
+                    replace_avatar_keys(obj[key], list_key_avatar, base64_avatars)
+        elif isinstance(obj, list):
+            for item in obj:
+                replace_avatar_keys(item, list_key_avatar, base64_avatars)
+
+def find_personal_photos(data):
+    titles = []
+
+    if isinstance(data, dict):
+        if data.get("type") == "personal_photo":
+            titles.append(data.get("title"))
+        # Kiểm tra các nested keys như "properties", "children", ...
+        for key in ["properties", "children"]:
+            if key in data:
+                titles.extend(find_personal_photos(data[key]))
+
+    elif isinstance(data, list):
+        for item in data:
+            titles.extend(find_personal_photos(item))
+
+    return titles
 
 async def process_ocr(file_path):
     """Xử lý OCR trên file và trả về danh sách các trang"""
 
     file_name = Path(file_path).name
-    # Gọi OCR với model
-    text_pages, time_ocr = await run_ocr(
+    text_pages, time_ocr, base64_avatars = await run_ocr(
         str(file_path),
         use_gpt=True, 
         file_name=file_name
@@ -20,21 +76,52 @@ async def process_ocr(file_path):
 async def extract_cv(file_path, json_field):
     """Xử lý OCR trên file và trích xuất thông tin CV"""
 
+    if not isinstance(json_field, list):
+        logging.error(f"❌ Json_field phải là list các trường cần bóc")
+        return "", "", "", ""
+
+    list_type_user = collect_types(json_field)
+
+    list_key_avatar = find_personal_photos(json_field)
+
     file_name = Path(file_path).name
-    # Gọi OCR với model
-    text_pages, time_ocr = await run_ocr(
+    text_pages, time_ocr, base64_avatars = await run_ocr(
         str(file_path),
         use_gpt=False, 
         file_name=file_name
     )
 
-    if not text_pages:
-        return "", "", "", time_ocr, ""
-
     text_string = ""
     for page in text_pages:
         text_string += page + "\n"
+    
+    if not text_string.strip():
+        logging.error(f"❌ Text OCR là chuỗi rỗng")
+        return "", "", "", ""
 
-    result_extract, tokens_in, tokens_out, time_gpt = process_dynamic_field(text_string, json_field)
+    json_type = []
+
+    current_dir = Path.cwd()
+    json_type_path = f"{current_dir}/functions/json_type.json"
+    with open(json_type_path, "r", encoding="utf-8") as f:
+        list_type = json.load(f)
+    
+    type_default = list_type.get("default", [])
+    type_cv = list_type.get("type_cv", [])
+    for item in type_cv:
+        if item['type'] == 'date':
+            if 'date' in list_type_user or 'daterange' in list_type_user:
+                json_type.append(item)
+        else:
+            if item['type'] in list_type_user:
+                json_type.append(item)
+    json_type.extend(type_default)
+
+    print(text_string.strip())
+
+    result_extract, tokens_in, tokens_out, time_gpt = process_dynamic_field(text_string.strip(), json_field, json_type)
+
+    replace_avatar_keys(result_extract, list_key_avatar, base64_avatars)
+
     return result_extract, tokens_in, tokens_out, time_ocr, time_gpt
 

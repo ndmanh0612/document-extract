@@ -31,7 +31,7 @@ dataloader:
   num_workers: 8
   pin_memory: true
 dataset:
-  data_root: /mnt/chientm/finetune_vietocr/data_v1
+  # data_root: /mnt/chientm/finetune_vietocr/data_v1
   image_height: 32
   image_max_width: 512
   image_min_width: 32

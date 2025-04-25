@@ -22,8 +22,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 
 def get_rabbitmq_connection():
     credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
-    # parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
-    # return pika.BlockingConnection(parameters)
 
     params = pika.ConnectionParameters(
         host=RABBITMQ_HOST,
@@ -74,7 +72,7 @@ def process_task(ch, method, properties, body):
     logging.info(f"🔍 Time_ocr: {time_ocr}")
 
     if not pages:
-        error_msg = "❌ OCR process returned no text"
+        error_msg = "❌ OCR processing error"
         logging.error(error_msg)
         if callback_url:
             send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": error_msg, "pages": []})
@@ -82,11 +80,13 @@ def process_task(ch, method, properties, body):
         return
 
     credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
-    # parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
     params = pika.ConnectionParameters(
         host=RABBITMQ_HOST,
         credentials=credentials,
-        # port=5672,
+        port=5672,
+        connection_attempts=3,
+        retry_delay=5,
+        socket_timeout=10,
         heartbeat=600,
         blocked_connection_timeout=300
     )
