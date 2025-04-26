@@ -36,6 +36,7 @@ def get_rabbitmq_connection():
     return pika.BlockingConnection(params)
 
 def process_task(ch, method, properties, body):
+    ch.basic_ack(delivery_tag=method.delivery_tag)
     """Xử lý OCR và gửi từng trang vào PAGE_QUEUE hoặc webhook nếu lỗi"""
     message = json.loads(body)
     file_url = message["file_url"]
@@ -53,7 +54,7 @@ def process_task(ch, method, properties, body):
         logging.error(error_msg)
         if callback_url:
             send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": error_msg, "result_extract": ""})
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
     # 2. Validate file
@@ -62,7 +63,7 @@ def process_task(ch, method, properties, body):
         logging.error(f"❌ Validation failed: {msg}")
         if callback_url:
             send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": msg, "result_extract": ""})
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
     # 3. Xử lý extract CV và gửi kết quả qua Webhook
@@ -82,12 +83,12 @@ def process_task(ch, method, properties, body):
         logging.error(error_msg)
         if callback_url:
             send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": error_msg, "result_extract": ""})
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
     if not callback_url:
         logging.error(f"⚠️ Missing callback_url for transaction {transaction_id}, skipping.")
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
     logging.info(f"📤 Sending result_extract to webhook for transaction {transaction_id}")
@@ -106,11 +107,11 @@ def process_task(ch, method, properties, body):
 
     if result == "success":
         logging.info(f"✅ Successfully sent result_extract for transaction {transaction_id}")
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        # ch.basic_ack(delivery_tag=method.delivery_tag)
 
     elif result == "permanent_fail":
         logging.error(f"❌ Webhook permanently failed for transaction {transaction_id}, skipping.")
-        ch.basic_ack(delivery_tag=method.delivery_tag)  # Không retry
+        # ch.basic_ack(delivery_tag=method.delivery_tag)  # Không retry
 
     elif result == "retry":
         logging.warning(f"🔄 Temporary failure, pushing result_extract {transaction_id} to DLQ.")
@@ -135,7 +136,7 @@ def process_task(ch, method, properties, body):
         )
 
         connection.close()
-        ch.basic_ack(delivery_tag=method.delivery_tag)  # Xác nhận đã xử lý
+        # ch.basic_ack(delivery_tag=method.delivery_tag)  # Xác nhận đã xử lý
 
 
 def start_consumer():
