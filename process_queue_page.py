@@ -32,6 +32,7 @@ def get_rabbitmq_connection():
     return pika.BlockingConnection(params)
 
 def process_page(ch, method, properties, body):
+    ch.basic_ack(delivery_tag=method.delivery_tag)
     """Gửi từng trang qua webhook và xử lý retry nếu thất bại"""
     message = json.loads(body)
     transaction_id = message["transaction_id"]
@@ -42,7 +43,7 @@ def process_page(ch, method, properties, body):
 
     if not callback_url:
         logging.error(f"⚠️ Missing callback_url for transaction {transaction_id}, skipping.")
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
     logging.info(f"📤 Sending page {page_number} to webhook for transaction {transaction_id}")
@@ -61,11 +62,11 @@ def process_page(ch, method, properties, body):
 
     if result == "success":
         logging.info(f"✅ Successfully sent page {page_number} for transaction {transaction_id}")
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        # ch.basic_ack(delivery_tag=method.delivery_tag)
 
     elif result == "permanent_fail":
         logging.error(f"❌ Webhook permanently failed for page {page_number}, skipping.")
-        ch.basic_ack(delivery_tag=method.delivery_tag)  # Không retry
+        # ch.basic_ack(delivery_tag=method.delivery_tag)  # Không retry
 
     elif result == "retry":
         logging.warning(f"🔄 Temporary failure, pushing page {page_number} to DLQ.")
@@ -91,7 +92,7 @@ def process_page(ch, method, properties, body):
         )
 
         connection.close()
-        ch.basic_ack(delivery_tag=method.delivery_tag)  # Xác nhận đã xử lý
+        # ch.basic_ack(delivery_tag=method.delivery_tag)  # Xác nhận đã xử lý
 
 def start_page_consumer():
     """Khởi động consumer để gửi webhook từ PAGE_QUEUE"""

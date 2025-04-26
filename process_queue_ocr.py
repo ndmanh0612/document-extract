@@ -39,6 +39,7 @@ def get_rabbitmq_connection():
 
 def process_task(ch, method, properties, body):
     """Xử lý OCR và gửi từng trang vào PAGE_QUEUE hoặc webhook nếu lỗi"""
+    ch.basic_ack(delivery_tag=method.delivery_tag)
     message = json.loads(body)
     file_url = message["file_url"]
     transaction_id = message["transaction_id"]
@@ -54,7 +55,7 @@ def process_task(ch, method, properties, body):
         logging.error(error_msg)
         if callback_url:
             send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": error_msg, "pages": []})
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
     # 2. Validate file
@@ -63,7 +64,7 @@ def process_task(ch, method, properties, body):
         logging.error(f"❌ Validation failed: {msg}")
         if callback_url:
             send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": msg, "pages": []})
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
     # 3. Xử lý OCR & Gửi vào PAGE_QUEUE
@@ -83,7 +84,7 @@ def process_task(ch, method, properties, body):
         logging.error(error_msg)
         if callback_url:
             send_to_webhook(callback_url, transaction_id, {"transaction_id": transaction_id, "status": "failed", "message": error_msg, "pages": []})
-        ch.basic_ack(delivery_tag=method.delivery_tag)
+        # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
     credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
@@ -118,7 +119,7 @@ def process_task(ch, method, properties, body):
         logging.info(f"✅ Pushed page {page_number + 1} to PAGE_QUEUE")
 
     connection.close()
-    ch.basic_ack(delivery_tag=method.delivery_tag)
+    # ch.basic_ack(delivery_tag=method.delivery_tag)
 
 def start_consumer():
     """Khởi động consumer chính để xử lý OCR"""
