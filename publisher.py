@@ -68,7 +68,7 @@ def publish_message_ocr(message):
         )
 
         connection.close()
-        logging.info(f"✅ Task {message['task_id']} sent to queue.")
+        logging.info(f"✅ Task {message['task_id']} sent to queue {QUEUE_OCR}.")
 
     except Exception as e:
         logging.error(f"❌ Failed to publish message OCR: {str(e)}")
@@ -91,7 +91,7 @@ def publish_message_extract_cv(message):
         )
 
         connection.close()
-        logging.info(f"✅ Task {message['task_id']} sent to queue.")
+        logging.info(f"✅ Task {message['task_id']} sent to queue {QUEUE_EXTRACT_CV}.")
 
     except Exception as e:
         logging.error(f"❌ Failed to publish message Extract CV: {str(e)}")

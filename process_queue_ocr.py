@@ -71,6 +71,13 @@ def process_task(ch, method, properties, body):
     pages, time_ocr = asyncio.get_event_loop().run_until_complete(process_ocr(file_path))
     logging.info(f"🔍 Time_ocr: {time_ocr}")
 
+    # Xóa đường dẫn file
+    if os.path.exists(file_path):
+        os.remove(file_path)
+        logging.info(f"📂 Deleted file: {file_path}")
+    else:
+        logging.info(f"❌ Not found {file_path}")
+
     if not pages:
         error_msg = "❌ OCR processing error"
         logging.error(error_msg)

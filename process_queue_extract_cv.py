@@ -70,6 +70,13 @@ def process_task(ch, method, properties, body):
     result_extract, tokens_in, tokens_out, time_ocr, time_gpt = asyncio.get_event_loop().run_until_complete(extract_cv(file_path, json_field))
     logging.info(f"🔍 Tokens in: {tokens_in}, Tokens out: {tokens_out}, Time_ocr: {time_ocr}, Time_gpt: {time_gpt}")
 
+    # Xóa đường dẫn file
+    if os.path.exists(file_path):
+        os.remove(file_path)
+        logging.info(f"📂 Deleted file: {file_path}")
+    else:
+        logging.info(f"❌ Not found {file_path}")
+        
     if not result_extract:
         error_msg = "❌ CV process returned no result_extract"
         logging.error(error_msg)
