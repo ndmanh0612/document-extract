@@ -97,3 +97,4 @@ Makefile
 delete_message_in_queue.py
 json_field.json
 test_extract.py
+tmp/

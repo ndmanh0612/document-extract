@@ -245,7 +245,13 @@ def post_process_pdf_text(text_pages, images, list_tables_page, list_layout_page
             text_positions.append(text_position_layout)
 
     if image_tables:
-        table_markdowns = table_recognition(image_tables, text_tables)
+        # table_markdowns = table_recognition(image_tables, text_tables)
+        assert len(image_tables) == len(text_tables), "Danh sách ảnh bảng và text của ảnh bảng không bằng nhau"
+        table_markdowns = []
+        for (list_text_table, list_text_position) in text_tables:
+            table_text = "\n".join(text for text in list_text_table)
+            table_markdowns.append(table_text.strip())
+
 
     full_text = post_process_layout(
         ocr_texts,

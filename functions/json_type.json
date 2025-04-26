@@ -63,6 +63,10 @@
             "description": "- Trả về một string rỗng."
         },
         {
+            "type": "social_link",
+            "description": "- Mỗi ứng viên có thể có thông tin về những trang mạng xã hội cá nhân, ví dụ trang facebook, link web giới thiệu bản thân, github, gitlab, linkedIn ... NHƯNG không phải là địa chỉ email. Social_link là một danh sách các đường dẫn tới các trang mạng xã hội như vậy của ứng viên. - Định dạng trả về là List[str] là danh sách các trang mạng xã hội, mỗi phần tử là một đường dẫn. - Xử lý ngoại lệ: + Nếu không có thông tin về các trang mạng xã hội cá nhân của ứng viên thì trả về danh sách rỗng []"
+        },
+        {
             "type": "activity_name",
             "description": "- Mỗi ứng viên thường sẽ có phần các hoạt động tình nguyện, hoạt động ngoại khóa nói chung trong sơ yếu lý lịch, activity_name là tên một hoạt động mà ứng viên đã thực hiện, tham gia. - Định dạng trả về là string, ví dụ: 'Câu lạc bộ học tập', 'Tham gia nhóm tuổi trẻ', .... - Xử lý ngoại lệ: + Nếu không có thông tin các hoạt động mà ứng viên đã thực hiện, tham gia thì trả về string rỗng."
         },

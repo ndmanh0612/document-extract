@@ -5,6 +5,7 @@ import requests
 from pathlib import Path
 import logging
 from urllib.parse import urlparse, unquote
+from datetime import datetime
 
 # Cấu hình logging
 logging.basicConfig(
@@ -62,49 +63,58 @@ MIME_EXTENSION_MAP = {
 }
 
 def download_file(url):
-    """Tải file từ URL, giữ nguyên định dạng file."""
+    """Tải file từ URL, lưu vào ./tmp/{timestamp}_{filename}"""
     try:
         response = requests.get(url, stream=True)
         response.raise_for_status()
 
-        # 1️⃣ Lấy tên file từ header nếu có
+        # 1️⃣ Lấy tên file
         content_disp = response.headers.get("Content-Disposition")
         if content_disp and "filename=" in content_disp:
             file_name = content_disp.split("filename=")[-1].strip().strip('"')
         else:
-            # 2️⃣ Nếu không có header, lấy từ URL
             parsed_url = urlparse(url)
-            file_name = os.path.basename(unquote(parsed_url.path))  # Decode URL-encoded characters
+            file_name = os.path.basename(unquote(parsed_url.path)) or "downloaded_file"
 
-        temp_path = f"/tmp/{file_name or 'downloaded_file'}"
+        # 2️⃣ Tạo thư mục ./tmp nếu chưa có
+        tmp_dir = Path("./tmp")
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+
+        # 3️⃣ Thêm timestamp vào tên file
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        full_file_name = f"{timestamp}_{file_name}"
+        temp_path = tmp_dir / full_file_name
+
+        # 4️⃣ Ghi file
         with open(temp_path, "wb") as f:
             for chunk in response.iter_content(chunk_size=8192):
                 f.write(chunk)
 
-        # 3️⃣ Nếu file không có phần mở rộng, đoán từ nội dung
+        # 5️⃣ Đoán đuôi file nếu cần (nếu thiếu .ext)
         if "." not in file_name:
             mime = magic.Magic(mime=True)
-            mime_type = mime.from_file(temp_path)
+            mime_type = mime.from_file(str(temp_path))
             extension = MIME_EXTENSION_MAP.get(mime_type, "")
             if extension:
-                file_name += extension
-                final_path = f"/tmp/{file_name}"
-                os.rename(temp_path, final_path)
-            else:
-                final_path = temp_path
-        else:
-            final_path = temp_path
+                new_temp_path = temp_path.with_suffix(extension)
+                temp_path.rename(new_temp_path)
+                temp_path = new_temp_path
 
-        return final_path
+        # Trả về đường dẫn tuyệt đối
+        abs_path = temp_path.resolve()
+
+        logging.info(f"File downloaded to: {abs_path}")
+        return abs_path
+
     except Exception as e:
-        print(f"❌ Download failed: {e}")
+        logging.error(f"Download failed: {e}")
         return None
 
 def is_valid_file(file):
     """Kiểm tra file hợp lệ: đúng định dạng, MIME type & kích thước."""
     try:
-        # Kiểm tra nếu file là đường dẫn (str) hoặc file object
-        if isinstance(file, str):
+        # Kiểm tra nếu file là đường dẫn (str hoặc Path) hoặc file object
+        if isinstance(file, (str, Path)):
             file_path = Path(file)
             ext = file_path.suffix.lower()
             with open(file, "rb") as f:
