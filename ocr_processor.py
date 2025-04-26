@@ -67,6 +67,7 @@ async def process_ocr(file_path):
     file_name = Path(file_path).name
     text_pages, time_ocr, base64_avatars = await run_ocr(
         str(file_path),
+        batch_size=32,
         use_gpt=True, 
         file_name=file_name
     )
@@ -78,7 +79,7 @@ async def extract_cv(file_path, json_field):
 
     if not isinstance(json_field, list):
         logging.error(f"❌ Json_field phải là list các trường cần bóc")
-        return "", "", "", ""
+        return "", "", "", "", ""
 
     list_type_user = collect_types(json_field)
 
@@ -87,6 +88,7 @@ async def extract_cv(file_path, json_field):
     file_name = Path(file_path).name
     text_pages, time_ocr, base64_avatars = await run_ocr(
         str(file_path),
+        batch_size=32,
         use_gpt=False, 
         file_name=file_name
     )
@@ -97,7 +99,7 @@ async def extract_cv(file_path, json_field):
     
     if not text_string.strip():
         logging.error(f"❌ Text OCR là chuỗi rỗng")
-        return "", "", "", ""
+        return "", "", "", "", ""
 
     json_type = []
 

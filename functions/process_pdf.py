@@ -13,7 +13,7 @@ model_doclayout = YOLOv10(
     "functions/model/doclayout_yolo_docstructbench_imgsz1024.pt"
 ).to(device)
 
-def process_pdf_text(pdf_path, dpi=300):
+def process_pdf_text(pdf_path, batch_size, dpi=300):
     """Trích xuất nội dung pdf text
 
     Parameters
@@ -35,62 +35,74 @@ def process_pdf_text(pdf_path, dpi=300):
     doc = fitz.open(pdf_path)
 
     images = convert_from_path(pdf_path, dpi=dpi)
-    img_list_np = [np.array(img) for img in images]
-    list_tables_page, list_layout_page, list_avatar_page = detect_layout(
-        img_list_np, model_doclayout, device
-    )
+    image_batches = [images[i:i + batch_size] for i in range(0, len(images), batch_size)]
 
-    image_avatars = []
-    for image, list_avatar in zip(images, list_avatar_page):
-        for avatar in list_avatar:
-            x1, y1, x2, y2 = avatar
-            image_avatar = image.crop((x1, y1, x2, y2))
-            image_avatars.append(image_avatar)
-
+    full_text = []
     base64_avatars = []
 
-    for idx, image in enumerate(image_avatars):
-        buffer = BytesIO()
-        image.save(buffer, format="PNG")
-        img_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
-        base64_avatars.append(img_base64)
+    for batch in image_batches:
+        img_list_np = [np.array(img) for img in batch]
+        list_tables_page, list_layout_page, list_avatar_page = detect_layout(
+            img_list_np, model_doclayout, device
+        )
 
-    text_pages = []
-    for page_num in range(len(doc)):
-        text_page = []
-        text_position = []
-        page = doc.load_page(page_num)
-        blocks = page.get_text("blocks", [])
-        
-        if not blocks:
-            text_pages.append(([], []))
-        else:
-            img = img_list_np[page_num].copy()
-            img_height, img_width = img.shape[:2]
+        image_avatars = []
+        for image, list_avatar in zip(batch, list_avatar_page):
+            for avatar in list_avatar:
+                x1, y1, x2, y2 = avatar
+                image_avatar = image.crop((x1, y1, x2, y2))
+                image_avatars.append(image_avatar)
 
-            # Kích thước PDF gốc
-            pdf_width = page.rect.width
-            pdf_height = page.rect.height
-        
-            for idx, block in enumerate(blocks):
-                x0, y0, x1, y1, text = block[0], block[1], block[2], block[3], block[4]
-                text_page.append(text)
+        base64_avatars_batch = []
 
-                # Chuyển đổi tọa độ theo tỷ lệ ảnh
-                x0 = int(x0 * img_width / pdf_width)
-                y0 = int(y0 * img_height / pdf_height)
-                x1 = int(x1 * img_width / pdf_width)
-                y1 = int(y1 * img_height / pdf_height)
+        for idx, image in enumerate(image_avatars):
+            buffer = BytesIO()
+            image.save(buffer, format="PNG")
+            img_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+            base64_avatars_batch.append(img_base64)
 
-                text_position.append((x0, y0, x1, y1))
-            text_pages.append((text_page, text_position))
+        text_pages = []
+        for page_num in range(len(batch)):
+            text_page = []
+            text_position = []
+            page = doc.load_page(page_num)
+            blocks = page.get_text("blocks", [])
+            
+            if not blocks:
+                text_pages.append(([], []))
+            else:
+                img = img_list_np[page_num].copy()
+                img_height, img_width = img.shape[:2]
 
-    full_text = post_process_pdf_text(
-        text_pages, images, list_tables_page, list_layout_page
-    )
+                # Kích thước PDF gốc
+                pdf_width = page.rect.width
+                pdf_height = page.rect.height
+            
+                for idx, block in enumerate(blocks):
+                    x0, y0, x1, y1, text = block[0], block[1], block[2], block[3], block[4]
+                    text_page.append(text)
+
+                    # Chuyển đổi tọa độ theo tỷ lệ ảnh
+                    x0 = int(x0 * img_width / pdf_width)
+                    y0 = int(y0 * img_height / pdf_height)
+                    x1 = int(x1 * img_width / pdf_width)
+                    y1 = int(y1 * img_height / pdf_height)
+
+                    text_position.append((x0, y0, x1, y1))
+                text_pages.append((text_page, text_position))
+
+        batch_text = post_process_pdf_text(
+            text_pages, batch, list_tables_page, list_layout_page
+        )
+
+        batch_text = "\n".join(page_text for page_text in batch_text)
+        torch.cuda.empty_cache()
+
+        full_text.extend(batch_text.strip())
+        base64_avatars.extend(base64_avatars_batch)
 
     file_text = ""
-    for page_text in full_text:
+    for page_text in full_text[:batch_size]:
         file_text += page_text
 
     if len(file_text.split()) < 150:
