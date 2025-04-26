@@ -9,14 +9,14 @@ from functions.process_pdf import process_pdf_text
 from functions.process_image import infer_ocr
 import time
 
-async def run_ocr(file_path, use_gpt, file_name):
+async def run_ocr(file_path, batch_size, use_gpt, file_name):
     s_time = time.time()
     full_text = []
     base64_avatars = []
 
     # ======== XỬ LÝ FILE PDF ==========
     if file_name.endswith(".pdf"):
-        text, is_pdf_text, base64_avatars = process_pdf_text(file_path)
+        text, is_pdf_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size)
         if is_pdf_text:
             full_text = text
         else:
@@ -24,7 +24,7 @@ async def run_ocr(file_path, use_gpt, file_name):
             if docs is None:
                 raise ValueError("Lỗi Doctr đọc file pdf")
             images = [Image.fromarray(doc) for doc in docs]
-            full_text, base64_avatars = infer_ocr(images, use_gpt)
+            full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt)
             assert len(images) == len(full_text), "Danh sách trang text và danh sách ảnh không bằng nhau"
 
     # ======== XỬ LÝ FILE IMAGE ==========
@@ -33,7 +33,7 @@ async def run_ocr(file_path, use_gpt, file_name):
         if doc is None:
             raise ValueError("Lỗi Doctr đọc file ảnh")
         images = [Image.fromarray(doc[0])]
-        full_text, base64_avatars = infer_ocr(images, use_gpt)
+        full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt)
         assert len(images) == len(full_text), "Danh sách trang text và danh sách ảnh không bằng nhau"
 
     # ======== XỬ LÝ FILE DOC ==========
