@@ -266,50 +266,85 @@ Hệ thống OCR xử lý tài liệu, Extract CV ảnh và PDF thông qua Rabbi
 ```
 
 **Danh sách các data_type định nghĩa trước của trường thông tin:**
-- `language`: Chuỗi string chỉ ngôn ngữ chính được sử dụng trong nội dung văn bản.
-- `name`: Chuỗi string chỉ tên người.
-- `gender`: Chuỗi string chỉ giới tính.
-- `email`: Chuỗi string chỉ địa chỉ email.
-- `dateofbirth`: Chuỗi string chỉ ngày sinh nhật.
-- `phone`: Chuỗi string chỉ số điện thoại.
-- `fax`: Chuỗi string chỉ số fax.
-- `address`: Chuỗi string chỉ địa chỉ.
-- `address_detail`: Object chỉ địa chỉ, với 3 key:
-```json
-{
-    "country": "Tên quốc gia",
-    "province": "Tên tỉnh",
-    "ward": "Tên phường, xã"
-}
-```
-- `introduction`: Chuỗi string mô tả thông tin giới thiệu của ứng viên: mục tiêu nghề nghiệp, sở thích, điểm mạnh, điểm yếu.
-- `date`: Chuỗi string chỉ một thời điểm: dd/mm/yyyy.
-- `daterange`: Object chỉ khoảng thời điểm, với 2 key:
-```json
-{
-    "from": "Thời điểm bắt đầu, type là date",
-    "to": "Thời điểm kết thúc, type là date"
-}
-```
-- `salary_expected`: Chuỗi string chỉ mức lương ứng viên mong muốn nhận được.
-- `salary`: Chuỗi string chỉ tiền lương ứng viên từng được nhận trong quá khứ.
-- `money`: Chuỗi string chỉ tiền nói chung, không mang ý nghĩa là tiền lương.
-- `skills`: Danh sách các kỹ năng mà ứng viên có, mỗi kỹ năng là một string.
-- `awards_certificate`: Danh sách các giải thường, thành tích, chứng chỉ mà ứng viên từng nhận được, mỗi phần tử là một string.
-- `school_name`: Chuỗi string chỉ tên một trường, cơ sở đào tạo mà ứng viên từng học.
-- `major`: Chuỗi string chỉ tên một chuyên ngành học tập mà ứng viên từng học.
-- `degree`: Chuỗi string chỉ cấp bậc đào tạo của một cơ sở đào tạo giáo dục mà ứng viên từng học.
-- `education_format`: Chuỗi string chỉ hình thức đào tạo mà ứng viên từng học tại một cơ sở đào tạo.
-- `company`: Chuỗi string chỉ tên một công ty, tổ chức mà ứng viên từng làm việc.
-- `job_title`: Chuỗi string chỉ vị trí công việc trong một công ty mà ứng viên từng làm việc.
-- `job_description`: Danh sách mô tả công việc mà ứng viên từng làm khi làm việc tại một công ty trong quá khứ, mỗi phần tử là một string
-- `project_name`: Chuỗi string chỉ tên một dự án mà ứng viên từng tham gia.
-- `project_work`: Danh sách công việc mà ứng viên từng làm khi tham gia một dự án, mỗi phần tử là một string.
-- `referrer_name`: Chuỗi string chỉ tên của một người tham chiếu, giới thiệu.
-- `referrer_phone`: Chuỗi string chỉ số điện thoại của một người tham chiếu, giới thiệu.
-- `activity_name`: Chuỗi string chỉ tên của một hoạt động (nói chung): tình nguyện, ngoại khóa mà ứng viên đã tham gia.
-- `activity_description`: Danh sách công việc từng làm khi ứng viên tham gia một hoạt động trong quá khứ, mỗi phần tử là một string.
 
+| Data_type | Mô tả | Định dạng trả về | Ví dụ |
+|---------|----------------|---------|---------|
+| `language` | Ngôn ngữ chính được sử dụng trong văn bản OCR | str | English |
+| `name` | Họ và tên của một người | str | Nguyễn Văn A |
+| `referrer_name` | Họ và tên của người giới thiệu, tham khảo, tham chiếu, người đã giới thiệu ứng viên vào công ty | str | Nguyễn Quang Q |
+| `referrer_phone` | Số điện thoại của người giới thiệu, tham khảo, tham chiếu | str | 0968584372 |
+| `gender` | Giới tính của một người | str | Nam |
+| `email` | Địa chỉ email của một người | str | nguyena@gmail.com |
+| `dateofbirth` | Ngày sinh của một người | str | 20/11/2000 |
+| `phone` | Số điện thoại của một người/công ty/tổ chức | str | 0967532235 |
+| `fax` | Số fax của công ty/tổ chức | str | (024) 3555 1234 |
+| `address` | Địa chỉ gốc được ghi trong văn bản OCR | str | Số 10 Hàng Đào, Hà Nội, Việt Nam |
+| `address_detail` | Địa chỉ đã bóc tách ra các đơn vị hành chính |  object:<br> `{"country": "Tên quốc gia", "province": "Tên tỉnh", "ward": "Tên phường, xã"}` | `{"country": "Việt Nam", "province": "Hà Nội", "ward": ""}` |
+| `personal_photo` | Danh sách chuỗi mã hóa base64 ảnh chân dung của ứng viên  | List[str] | ['mã hóa base64 ảnh 1', 'mã hóa base64 ảnh 2'] |
+| `social_link` | Danh sách các trang mạng xã hội của ứng viên | List[str] | ['Link facebook', 'LinkedIn'] |
+| `activity_name` | Tên một hoạt động (tình nguyện, ngoại khóa) mà ứng viên tham gia | str | Câu lạc bộ học tập |
+| `activity_description` | Danh sách công việc mà ứng viên đã thực hiện khi tham gia hoạt động (tình nguyện, ngoại khóa) | List[str] | ['Soạn giáo trình', 'Bồi dưỡng học sinh giỏi', ...] |
+| `introduction` | Thông tin giới thiệu của ứng viên: mục tiêu nghề nghiệp, sở thích | str | Trong vòng 5 năm tới, tôi muốn thành Trưởng phòng Marketing, ... |
+| `date` | Ngày, tháng, năm tại một thời điểm | str | 20/10/2000 |
+| `daterange` | Ngày, tháng, năm của một khoảng thời gian | object:<br> `{"from": "Thời điểm bắt đầu, type là date", "to": "Thời điểm kết thúc, type là date"}` | `{"from": "20/10/2020", "to": "30/10/2023"}` |
+| `school_name` | Tên một trường, cơ sở đào tạo mà ứng viên từng học | str | Bách khoa Hà Nội |
+| `major` | Tên một chuyên ngành học học tập mà ứng viên từng học | str | Công nghệ thông tin |
+| `degree` | Cấp bậc, trình độ đào tạo của một cơ sở giáo dục | str | Đại học, Tiểu học, Tiến sĩ, ... |
+| `education_format` | Hình thức đào tạo mà ứng viên học tại một cơ sở đào tạo | str | Chính quy, Từ xa, ... |
+| `company` | Tên một công ty, tổ chức mà ứng viên từng làm việc | str | Công ty TNHH X |
+| `job_title` | Vị trí công việc mà ứng viên làm trong một công ty, tổ chức | str | Marketing, Chăm sóc khách hàng, ... |
+| `job_description` | Danh sách công việc mà ứng thực hiện khi làm cho một công ty, tổ chức | List[str] | ['Gọi điện triển khai phần mềm', 'Quay chụp các video giới thiệu sản phẩm của công ty', 'Đăng và quản lý các bài đăng trên các nền tảng mạng xã hội'] |
+| `salary_expected` | Mức lương mong muốn của ứng viên | str | 10.000.000 VNĐ |
+| `salary` | Mức lương ứng viên từng được nhận trong quá khứ | str | 5.000.000 VNĐ |
+| `money` | Số tiền nói chung, không mang ý nghĩa là tiền lương | str | 8.000.000 VNĐ |
+| `skills` | Danh sách các kỹ năng mà ứng viên đề cập | List[str] | ['Đám phán', 'Giao tiếp', 'Tư duy'] |
+| `awards_certificate` | Danh sách các giải thưởng, thành tích, chứng chỉ mà ứng viên có | List[str] | ['Nhân viên xuất sắc', 'Tài năng triển vọng'] |
+| `project_name` | Tên dự án, projecr mà ứng viên thực hiện trong quá khứ | str | Project: Lập trình web học tập, ... |
+| `project_work` | Danh sách công việc mà ứng viên đã làm khi thực hiện, triển khai dự án, project | List[str] | ['Đàm phán, soạn thảo hợp đồng', 'Gặp gỡ khách hàng', 'Triển khai sản phẩm cho khách hàng'] |
+
+**Lưu ý:**
+- Data_type: `address` và `address_detail` chỉ định nghĩa là địa chỉ nói chung, trong trường hợp cần trích xuất rõ địa chỉ nơi sinh, nguyên quán, chỗ ở hiện nay, ... thì nên thêm mô tả rõ vào phần `description` để tăng độ chính xác.
+- Ví dụ:
+```json
+{
+        "title": "noi_sinh",
+        "description": "Thông tin địa chỉ nơi sinh của ứng viên (nếu có)",
+        "type": "address_detail"
+},
+{
+        "title": "thuong_tru",
+        "description": "Thông tin về địa chỉ thường trú của ứng viên (nếu có)",
+        "type": "address_detail"
+}
+```
+
+- Khi kết hợp `arr` với các loại `data_type` khác thì nên đặt `title` rõ ràng, thêm `description` để kết quả trả về được ép kiểu đúng.
+- Ví dụ:
+```json
+{
+    "title": "list_company_name",
+    "description": "",
+    "type": "arr[company]"
+},
+{
+    "title": "list_company_position",
+    "description": "",
+    "type": "arr[job_title]"
+}
+```
+==> Kết quả trả về:
+```json
+{
+  "list_company_name": [
+    "TOPCVX COMPANY",
+    "TOPCVA COMPANY"
+  ],
+  "list_company_position": [
+    "CUSTOMER SERVICE SPECIALIST",
+    "CUSTOMER SUPPORT"
+  ]
+}
+```
 
 **Ví dụ hoàn chỉnh định nghĩa một 'json_field' trong 'metadata' và kết quả trả về:**
 ```json
@@ -348,7 +383,7 @@ Hệ thống OCR xử lý tài liệu, Extract CV ảnh và PDF thông qua Rabbi
     },
     {
         "title": "thuong_tru",
-        "description": "",
+        "description": "Thông tin về địa chỉ thường trú của ứng viên (nếu có)",
         "type": "address_detail"
     },
     {

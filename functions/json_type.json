@@ -24,11 +24,11 @@
         },
         {
             "type": "referrer_name",
-            "description": "- Trong sơ yếu lý lịch có thể có thông tin của người giới thiệu, tham khảo, tham chiếu, đó là người đã đề cử, giới thiệu ứng viên vào làm cho công ty. referrer_name là chuỗi string chỉ họ và tên của người giới thiệu đó. - Định dạng trả về là string, ví dụ: 'Nguyễn Quang Q'. - Xử lý ngoại lệ: + Nếu không có thông tin về người giới thiệu thì trả về string rỗng."
+            "description": "- Trong sơ yếu lý lịch có thể có thông tin của người giới thiệu, tham khảo, tham chiếu, đó là người đã đề cử, giới thiệu ứng viên vào làm cho một công ty nào đó. referrer_name là chuỗi string chỉ họ và tên của người giới thiệu đó. - Định dạng trả về là string, ví dụ: 'Nguyễn Quang Q'. - Xử lý ngoại lệ: + Nếu không có thông tin về người giới thiệu thì trả về string rỗng."
         },
         {
             "type": "referrer_phone",
-            "description": "- Trong sơ yếu lý lịch có thể có thông tin của người giới thiệu, tham khảo, tham chiếu, đó là người đã đề cử, giới thiệu ứng viên vào làm cho công ty. referrer_phone là chuỗi string chỉ số điện thoại của người giới thiệu đó. Nó có type là 'phone', tham chiếu đến 'phone' để ép kiểu trả về. - Xử lý ngoại lệ: + Nếu không có thông tin về người giới thiệu thì trả về string rỗng."
+            "description": "- Trong sơ yếu lý lịch có thể có thông tin của người giới thiệu, tham khảo, tham chiếu, đó là người đã đề cử, giới thiệu ứng viên vào làm cho một công ty nào đó. referrer_phone là chuỗi string chỉ số điện thoại của người giới thiệu đó. Nó có type là 'phone', tham chiếu đến 'phone' để ép kiểu trả về. - Xử lý ngoại lệ: + Nếu không có thông tin về người giới thiệu thì trả về string rỗng."
         },
         {
             "type": "gender",
@@ -52,19 +52,19 @@
         },
         {
             "type": "address",
-            "description": "- Chuỗi string chỉ thông tin địa chỉ, ví dụ: 'Số 2 Hàng Mã, Hà Nội', 'Thanh Hóa, Việt Nam', 'Tương Giang, Từ Sơn, Bắc Ninh'. - Xử lý ngoại lệ: + Nếu không có thông tin địa chỉ thì trả về string rỗng."
+            "description": "- Chuỗi string chỉ thông tin địa chỉ, ví dụ: 'Số 2 Hàng Mã, Hà Nội', 'tỉnh Thanh Hóa, Việt Nam', 'Tương Giang, Thành phố Từ Sơn, tỉnh Bắc Ninh'. - Xử lý ngoại lệ: + Nếu không có thông tin địa chỉ thì trả về string rỗng."
         },
         {
             "type": "address_detail",
-            "description": "- Một object chỉ thông tin địa chỉ. - Định dạng trả về là object với 3 key như sau: {'country': 'tên quốc gia', 'province': 'tên tỉnh hoặc tiểu bang', 'ward': 'tên phường hoặc xã'}. Với mỗi key, CHỈ lấy danh từ chỉ địa điểm. - Xử lý ngoại lệ: + Trong trường hợp key nào không có thông tin thì để giá trị string rỗng, ví dụ địa chỉ là 'thành phố Hà Nội, Việt Nam' thì PHẢI trả về {'country': 'Việt Nam', 'province': 'Hà Nội', 'ward': ''}."
+            "description": "- Một object chỉ thông tin địa chỉ. - Định dạng trả về là object với 3 key như sau: {'country': 'tên quốc gia', 'province': 'tên tỉnh hoặc tiểu bang', 'ward': 'tên phường hoặc xã'}. Với mỗi key, TUYỆT ĐỐI CHỈ lấy tên địa điểm, KHÔNG lấy các từ dẫn, ví dụ như: tỉnh, xã, phường, .... - Xử lý ngoại lệ: + Trong trường hợp key nào không có thông tin thì để giá trị string rỗng, ví dụ địa chỉ là 'thành phố Hà Nội, nước Việt Nam' thì PHẢI trả về object với tên địa chỉ như sau: {'country': 'Việt Nam', 'province': 'Hà Nội', 'ward': ''}."
         },
         {
             "type": "personal_photo",
-            "description": "- Trả về một string rỗng."
+            "description": "- Trả về một danh sách rỗng."
         },
         {
             "type": "social_link",
-            "description": "- Mỗi ứng viên có thể có thông tin về những trang mạng xã hội cá nhân, ví dụ trang facebook, link web giới thiệu bản thân, github, gitlab, linkedIn ... NHƯNG không phải là địa chỉ email. Social_link là một danh sách các đường dẫn tới các trang mạng xã hội như vậy của ứng viên. - Định dạng trả về là List[str] là danh sách các trang mạng xã hội, mỗi phần tử là một đường dẫn. - Xử lý ngoại lệ: + Nếu không có thông tin về các trang mạng xã hội cá nhân của ứng viên thì trả về danh sách rỗng []"
+            "description": "- Mỗi ứng viên có thể có thông tin về những trang mạng xã hội cá nhân, ví dụ trang facebook, link web giới thiệu bản thân, github, gitlab, linkedIn ... NHƯNG TUYỆT ĐỐI không phải là địa chỉ email liên hệ của ứng viên. Social_link là một danh sách các đường dẫn tới các trang mạng xã hội như vậy của ứng viên. - Định dạng trả về là List[str] là danh sách các trang mạng xã hội, mỗi phần tử là một đường dẫn. - Xử lý ngoại lệ: + Nếu không có thông tin về các trang mạng xã hội cá nhân của ứng viên thì trả về danh sách rỗng []"
         },
         {
             "type": "activity_name",
@@ -73,6 +73,10 @@
         {
             "type": "activity_description",
             "description": "- Mỗi ứng viên thường sẽ có phần các hoạt động tình nguyện, hoạt động ngoại khóa nói chung trong sơ yếu lý lịch, activity_description là mô tả công việc mà ứng viên đã làm khi thực hiện, tham gia một hoạt động nào đó. - Định dạng trả về là List[str] là danh sách công việc mà ứng viên đã làm khi thực hiện, tham gia hoạt động, ví dụ: ['Soạn giáo trình', 'Bồi dưỡng các bạn học yếu']. - Xử lý ngoại lệ: + Nếu không có thông tin các hoạt động mà ứng viên đã thực hiện, tham gia thì trả về danh sách rỗng []."
+        },
+        {
+            "type": "introduction",
+            "description": "- Đoạn thông tin giới thiệu về ứng viên, bao gồm 4 thông tin sau: mục tiêu nghề nghiệp, sở thích, điểm mạnh, điểm yếu của ứng viên. Định dạng trả về: str. - Xử lý ngoại lệ: + Nếu không có phần thông tin nào thì bỏ qua phần đó, trích xuất 3 phần còn lại. + BẮT BUỘC PHẢI trích xuất đầy đủ thông tin (nếu có)"
         },
         {
             "type": "date",
