@@ -15,52 +15,56 @@
         {
             "type": "language",
             "description": "- Một chuỗi string thể hiện ngôn ngữ chính được viết trong văn bản trích xuất. - Định dạng trả về là string, ví dụ: 'Vietnamese', 'English', ..."
+        },
+        {
+            "type": "datetime",
+            "description": "- Kiểu dữ liệu datetime, TUYỆT ĐỐI PHẢI ép kiểu theo định dạng (ngày/tháng/năm) dd/mm/yyyy. - Xử lý ngoại lệ: + Nếu chỉ cung cấp năm (yyyy), MẶC ĐỊNH trả về 01/01/yyyy. + Nếu chỉ cung cấp tháng và năm (mm/yyyy), MẶC ĐỊNH trả về là 01/mm/yyyy. + Nếu cung cấp đầy đủ ngày tháng năm, format theo dạng dd/mm/yyyy + Nếu có cụm từ chỉ thời gian không xác định như 'hiện tại', 'nay' thì trả về tring rỗng ''."
         }
     ],
     "type_cv": [
         {
             "type": "name",
-            "description": "- Chuỗi string chỉ họ và tên của một người. - Định dạng trả về là string, ví dụ: 'Nguyễn Văn A'. - Xử lý ngoại lệ: + Nếu không có thông tin họ tên thì trả về string rỗng."
+            "description": "- Chuỗi string chỉ họ và tên của một người. - Định dạng trả về là string, ví dụ: 'Nguyễn Văn A'. - Xử lý ngoại lệ: + Nếu không có thông tin họ tên thì trả về string rỗng ''."
         },
         {
             "type": "referrer_name",
-            "description": "- Trong sơ yếu lý lịch có thể có thông tin của người giới thiệu, tham khảo, tham chiếu, đó là người đã đề cử, giới thiệu ứng viên vào làm cho một công ty nào đó. referrer_name là chuỗi string chỉ họ và tên của người giới thiệu đó. - Định dạng trả về là string, ví dụ: 'Nguyễn Quang Q'. - Xử lý ngoại lệ: + Nếu không có thông tin về người giới thiệu thì trả về string rỗng."
+            "description": "- Trong sơ yếu lý lịch có thể có thông tin của người giới thiệu, tham khảo, tham chiếu, đó là người đã đề cử, giới thiệu ứng viên vào làm cho một công ty nào đó. referrer_name là chuỗi string chỉ họ và tên của người giới thiệu đó. - Định dạng trả về là string, ví dụ: 'Nguyễn Quang Q'. - Xử lý ngoại lệ: + Nếu không có thông tin về người giới thiệu thì trả về string rỗng ''."
         },
         {
             "type": "referrer_phone",
-            "description": "- Trong sơ yếu lý lịch có thể có thông tin của người giới thiệu, tham khảo, tham chiếu, đó là người đã đề cử, giới thiệu ứng viên vào làm cho một công ty nào đó. referrer_phone là chuỗi string chỉ số điện thoại của người giới thiệu đó. Nó có type là 'phone', tham chiếu đến 'phone' để ép kiểu trả về. - Xử lý ngoại lệ: + Nếu không có thông tin về người giới thiệu thì trả về string rỗng."
+            "description": "- Trong sơ yếu lý lịch có thể có thông tin của người giới thiệu, tham khảo, tham chiếu, đó là người đã đề cử, giới thiệu ứng viên vào làm cho một công ty nào đó. referrer_phone là chuỗi string chỉ số điện thoại của người giới thiệu đó. Nó có type là 'phone', tham chiếu đến 'phone' để ép kiểu trả về. - Xử lý ngoại lệ: + Nếu không có thông tin về người giới thiệu thì trả về string rỗng ''."
         },
         {
             "type": "gender",
-            "description": "- Chuỗi string chỉ giới tính của một người, các giá trị giới tính có thể có là ['Nam', 'Nữ', 'Khác']. - Định dạng trả về là string, ví dụ: 'Nam'. - Xử lý ngoại lệ: + Nếu không có thông tin giới tính thì trả về string rỗng."
+            "description": "- Chuỗi string chỉ giới tính của một người, các giá trị giới tính có thể có là ['Nam', 'Nữ', 'Khác']. - Định dạng trả về là string, ví dụ: 'Nam'. - Xử lý ngoại lệ: + Nếu không có thông tin giới tính thì trả về string rỗng ''."
         },
         {
             "type": "email",
-            "description": "- Chuỗi string chỉ địa chỉ email của một người. - Định dạng trả về là string theo format email, ví dụ: 'nguyena@gmail.com'. - Xử lý ngoại lệ: + Nếu có thông tin email nhưng chưa đúng định dạng thì ép kiểu nó về đúng định dạng. + Nếu không có thông tin địa chỉ email thì trả về string rỗng."
+            "description": "- Chuỗi string chỉ địa chỉ email của một người. - Định dạng trả về là string theo format email, ví dụ: 'nguyena@gmail.com'. - Xử lý ngoại lệ: + Nếu có thông tin email nhưng chưa đúng định dạng thì ép kiểu nó về đúng định dạng. + Nếu không có thông tin địa chỉ email thì trả về string rỗng ''."
         },
         {
             "type": "dateofbirth",
-            "description": "- Chuỗi string chỉ ngày sinh của một người. - Định dạng trả về là string theo format dd/mm/yyyy, ví dụ: 20/01/1990. - Xử lý ngoại lệ: + Trong trường hợp có các dấu phân cách giữa ngày tháng năm hoặc có chữ thì PHẢI ép kiểu và trả về format dd/mm/yyyy, ví dụ: ngày 30/10 năm 2003 thì PHẢI trả về 30/10/2003. + Nếu không có thông tin ngày sinh thì trả về string rỗng."
+            "description": "- Chuỗi datetime chỉ ngày sinh của một người, tham chiếu đến 'type' là 'datetime' để ép kiểu trả về. - Định dạng trả về là string theo format dd/mm/yyyy, ví dụ: 20/01/1990. - Xử lý ngoại lệ: + Nếu không có thông tin ngày sinh thì trả về string rỗng ''."
         },
         {
             "type": "phone",
-            "description": "- Chuỗi string chỉ số điện thoại, nó BẮT BUỘC PHẢI là một string có 10 hoặc 11 số hoặc PHẢI có mã quốc gia ở đầu, KHÔNG có trường hợp khác, định dạng trả về là string, ví dụ: '0967234516', '03562349877'. - Xử lý ngoại lệ: + Trong trường hợp số điện thoại có mã quốc gia hoặc các ký tự ngăn cách thì phải ép kiểu và trả về string 1 chuỗi số, ví dụ (+84) 976.023.412 thì PHẢI trả về 0976023412, hoặc 0329-666-878 thì PHẢI trả về 0329666878. + Nếu không có thông tin số điện thoại thì trả về string rỗng."
+            "description": "- Chuỗi string chỉ số điện thoại, nó BẮT BUỘC PHẢI là một string có 10 hoặc 11 số hoặc PHẢI có mã quốc gia ở đầu, KHÔNG có trường hợp khác, định dạng trả về là string, ví dụ: '0967234516', '03562349877'. - Xử lý ngoại lệ: + Trong trường hợp số điện thoại có mã quốc gia hoặc các ký tự ngăn cách thì phải ép kiểu và trả về string 1 chuỗi số, ví dụ (+84) 976.023.412 thì PHẢI trả về 0976023412, hoặc 0329-666-878 thì PHẢI trả về 0329666878. + Nếu không có thông tin số điện thoại thì trả về string rỗng ''."
         },
         {
             "type": "fax",
-            "description": "- Chuỗi string thể hiện thông tin số fax. - Định dạng trả về là string. - Xử lý ngoại lệ: + Nếu không có số thông tin số fax thì trả về string rỗng."
+            "description": "- Chuỗi string thể hiện thông tin số fax. - Định dạng trả về là string. - Xử lý ngoại lệ: + Nếu không có số thông tin số fax thì trả về string rỗng ''."
         },
         {
             "type": "address",
-            "description": "- Chuỗi string chỉ thông tin địa chỉ, ví dụ: 'Số 2 Hàng Mã, Hà Nội', 'tỉnh Thanh Hóa, Việt Nam', 'Tương Giang, Thành phố Từ Sơn, tỉnh Bắc Ninh'. - Xử lý ngoại lệ: + Nếu không có thông tin địa chỉ thì trả về string rỗng."
+            "description": "- Chuỗi string chỉ thông tin địa chỉ, ví dụ: 'Số 2 Hàng Mã, Hà Nội', 'tỉnh Thanh Hóa, Việt Nam', 'Tương Giang, Thành phố Từ Sơn, tỉnh Bắc Ninh'. - Xử lý ngoại lệ: + Nếu không có thông tin địa chỉ thì trả về string rỗng ''."
         },
         {
             "type": "address_detail",
-            "description": "- Một object chỉ thông tin địa chỉ. - Định dạng trả về là object với 3 key như sau: {'country': 'tên quốc gia', 'province': 'tên tỉnh hoặc tiểu bang', 'ward': 'tên phường hoặc xã'}. Với mỗi key, TUYỆT ĐỐI CHỈ lấy tên địa điểm, KHÔNG lấy các từ dẫn, ví dụ như: tỉnh, xã, phường, .... - Xử lý ngoại lệ: + Trong trường hợp key nào không có thông tin thì để giá trị string rỗng, ví dụ địa chỉ là 'thành phố Hà Nội, nước Việt Nam' thì PHẢI trả về object với tên địa chỉ như sau: {'country': 'Việt Nam', 'province': 'Hà Nội', 'ward': ''}."
+            "description": "- Một object chỉ thông tin địa chỉ. - Định dạng trả về là object với 3 key như sau: {'country': 'tên quốc gia', 'province': 'tên tỉnh hoặc tiểu bang', 'ward': 'tên phường hoặc xã'}. Với mỗi key, TUYỆT ĐỐI CHỈ lấy tên địa điểm, KHÔNG lấy các từ dẫn, ví dụ như: tỉnh, xã, phường, .... - Xử lý ngoại lệ: + Trong trường hợp key nào không có thông tin thì để giá trị string rỗng '', ví dụ địa chỉ là 'thành phố Hà Nội, nước Việt Nam' thì PHẢI trả về object với tên địa chỉ như sau: {'country': 'Việt Nam', 'province': 'Hà Nội', 'ward': ''}."
         },
         {
             "type": "personal_photo",
-            "description": "- Trả về một danh sách rỗng."
+            "description": "- Trả về một danh sách rỗng []."
         },
         {
             "type": "social_link",
@@ -68,7 +72,7 @@
         },
         {
             "type": "activity_name",
-            "description": "- Mỗi ứng viên thường sẽ có phần các hoạt động tình nguyện, hoạt động ngoại khóa nói chung trong sơ yếu lý lịch, activity_name là tên một hoạt động mà ứng viên đã thực hiện, tham gia. - Định dạng trả về là string, ví dụ: 'Câu lạc bộ học tập', 'Tham gia nhóm tuổi trẻ', .... - Xử lý ngoại lệ: + Nếu không có thông tin các hoạt động mà ứng viên đã thực hiện, tham gia thì trả về string rỗng."
+            "description": "- Mỗi ứng viên thường sẽ có phần các hoạt động tình nguyện, hoạt động ngoại khóa nói chung trong sơ yếu lý lịch, activity_name là tên một hoạt động mà ứng viên đã thực hiện, tham gia. - Định dạng trả về là string, ví dụ: 'Câu lạc bộ học tập', 'Tham gia nhóm tuổi trẻ', .... - Xử lý ngoại lệ: + Nếu không có thông tin các hoạt động mà ứng viên đã thực hiện, tham gia thì trả về string rỗng ''."
         },
         {
             "type": "activity_description",
@@ -80,35 +84,35 @@
         },
         {
             "type": "date",
-            "description": "- Chuỗi string chỉ 1 thời điểm. - Định dạng trả về là string theo format dd/mm/yyyy, ví dụ: 20/01/1990. - Xử lý ngoại lệ: + Trong trường hợp đầy đủ ngày, tháng, năm thì PHẢI trả về dd/mm/yyyy. + Trong trường hợp thiếu ngày, thì PHẢI mặc định là ngày 01, thiếu tháng thì PHẢI mặc định là tháng 01, không có trường hợp thiếu năm. + Nếu có thông tin về thời gian thì BẮT BUỘC PHẢI trả về theo format dd/mm/yyyy. + Nếu không có thông tin thời gian thì trả về string rỗng"
+            "description": "- Một datetime chỉ thời điểm, tham chiếu đến 'type' là 'datetime' để ép kiểu trả về và xử lý ngoại lệ theo 'datetime'- Xử lý ngoại lệ: + Nếu không có thông tin thời gian thì trả về string rỗng ''."
         },
         {
             "type": "daterange",
-            "description": "- Một object chỉ thông tin 1 khoảng thời gian. - Định dạng trả về là object với 2 key như sau: {'from': 'thời điểm bắt đầu', 'to': 'thời điểm kết thúc'}. - Xử lý ngoại lệ: + Trong trường hợp key nào không có thông tin thì để giá trị là string rỗng. + Thời điểm bắt đầu và thời điểm kết thúc có type là 'date', tham chiếu đến 'date' để xử lý và ép kiểu trả về."
+            "description": "- Một object chỉ thông tin 1 khoảng thời gian. - Định dạng trả về là object với 2 key như sau: {'from': datetime, 'to': datetime}, mỗi thời điểm có 'type' là 'datetime', tham chiếu đến 'datetime' để ép kiểu trả về và xử lý ngoại lệ theo 'datetime'. - Xử lý ngoại lệ: + Trong trường hợp key nào không có thông tin thì trả về giá trị là string rỗng ''. + Nếu thời điểm có giá trị là 'hiện tại', 'hiện nay', 'nay' thì trả về giá trị string rỗng ''."
         },
         {
             "type": "school_name",
-            "description": "- Mỗi ứng viên thường sẽ có phần học vấn, lịch sử học tập trong sơ yếu lý lịch, school_name là tên một trường, cơ sở đào tạo mà ứng viên đã từng học trong quá khứ. - Định dạng trả về là string, ví dụ: 'Trường Tiểu học Tương Giang', 'Đại học Bách Khoa Hà Nội', .... - Xử lý ngoại lệ: + Nếu không có thông tin tên trường hoặc cơ sở đào tạo thì trả về string rỗng."
+            "description": "- Mỗi ứng viên thường sẽ có phần học vấn, lịch sử học tập trong sơ yếu lý lịch, school_name là tên một trường, cơ sở đào tạo mà ứng viên đã từng học trong quá khứ. - Định dạng trả về là string, ví dụ: 'Trường Tiểu học Tương Giang', 'Đại học Bách Khoa Hà Nội', .... - Xử lý ngoại lệ: + Nếu không có thông tin tên trường hoặc cơ sở đào tạo thì trả về string rỗng ''."
         },
         {
             "type": "major",
-            "description": "- Mỗi ứng viên thường sẽ có phần học vấn, lịch sử học tập trong sơ yếu lý lịch, major là tên một chuyên ngành mà ứng viên đã từng học tại một trường, cơ sở đào tạo trong quá khứ. - Định dạng trả về là string, ví dụ: 'Công nghệ thông tin', 'Quản trị nhân lực', .... - Xử lý ngoại lệ: + Nếu không có thông tin về chuyên ngành học tập thì trả về string rỗng."
+            "description": "- Mỗi ứng viên thường sẽ có phần học vấn, lịch sử học tập trong sơ yếu lý lịch, major là tên một chuyên ngành mà ứng viên đã từng học tại một trường, cơ sở đào tạo trong quá khứ. - Định dạng trả về là string, ví dụ: 'Công nghệ thông tin', 'Quản trị nhân lực', .... - Xử lý ngoại lệ: + Nếu không có thông tin về chuyên ngành học tập thì trả về string rỗng ''."
         },
         {
             "type": "degree",
-            "description": "- Mỗi ứng viên thường sẽ có phần học vấn, lịch sử học tập trong sơ yếu lý lịch, degree là mô tả trình độ hoặc cấp bậc đào tạo tại cơ sở đào tạo mà ứng viên học trong quá khứ. - Định dạng trả về là string, ví dụ: 'Đại học', 'Tiểu học', 'Tiến sĩ', 'Trung cấp', 'Cao đẳng', 'Thạc sĩ', 'Học viện', 'Kỹ sư', .... - Xử lý ngoại lệ: + Nếu không có thông tin về trình độ học tập thì trả về string rỗng."
+            "description": "- Mỗi ứng viên thường sẽ có phần học vấn, lịch sử học tập trong sơ yếu lý lịch, degree là mô tả trình độ hoặc cấp bậc đào tạo tại cơ sở đào tạo mà ứng viên học trong quá khứ. - Định dạng trả về là string, ví dụ: 'Đại học', 'Tiểu học', 'Tiến sĩ', 'Trung cấp', 'Cao đẳng', 'Thạc sĩ', 'Học viện', 'Kỹ sư', .... - Xử lý ngoại lệ: + Nếu không có thông tin về trình độ học tập thì trả về string rỗng ''."
         },
         {
             "type": "education_format",
-            "description": "- Mỗi ứng viên thường sẽ có phần học vấn, lịch sử học tập trong sơ yếu lý lịch, education_format là hình thức học tập mà ứng viên đã học tập một trường, cơ sở đào tạo trong quá khứ. - Định dạng trả về là string, ví dụ: 'Từ xa', 'Chính quy', 'Tại chức', 'Văn bằng 2', .... - Xử lý ngoại lệ: + Nếu không có thông tin về hình thức học tập thì trả về string rỗng."
+            "description": "- Mỗi ứng viên thường sẽ có phần học vấn, lịch sử học tập trong sơ yếu lý lịch, education_format là hình thức học tập mà ứng viên đã học tập một trường, cơ sở đào tạo trong quá khứ. - Định dạng trả về là string, ví dụ: 'Từ xa', 'Chính quy', 'Tại chức', 'Văn bằng 2', .... - Xử lý ngoại lệ: + Nếu không có thông tin về hình thức học tập thì trả về string rỗng ''."
         },
         {
             "type": "company",
-            "description": "- Mỗi ứng viên thường sẽ có phần kinh nghiệm làm việc trong sơ yếu lý lịch, company là tên một công ty, tổ chức mà ứng viên đã từng làm việc trong quá khứ. - Định dạng trả về là string, ví dụ: 'Google', 'Tập đoàn Viettel', 'Công ty cổ phần Vinamilk', '', .... - Xử lý ngoại lệ: + Nếu không có thông tin tên công ty, tổ chức thì trả về string rỗng."
+            "description": "- Mỗi ứng viên thường sẽ có phần kinh nghiệm làm việc trong sơ yếu lý lịch, company là tên một công ty, tổ chức mà ứng viên đã từng làm việc trong quá khứ. - Định dạng trả về là string, ví dụ: 'Google', 'Tập đoàn Viettel', 'Công ty cổ phần Vinamilk', '', .... - Xử lý ngoại lệ: + Nếu không có thông tin tên công ty, tổ chức thì trả về string rỗng ''."
         },
         {
             "type": "job_title",
-            "description": "- Mỗi ứng viên thường sẽ có phần kinh nghiệm làm việc trong sơ yếu lý lịch, job_title là vị trí công việc mà ứng viên đã từng đảm nhiệm tại một công ty từng làm việc trong quá khứ. - Định dạng trả về là string, ví dụ: 'Chăm sóc khách hàng', 'Marketing', 'Lập trình backend', 'AI Engineer', .... - Xử lý ngoại lệ: + Nếu không có thông tin vị trí công việc thì trả về string rỗng."
+            "description": "- Mỗi ứng viên thường sẽ có phần kinh nghiệm làm việc trong sơ yếu lý lịch, job_title là vị trí công việc mà ứng viên đã từng đảm nhiệm tại một công ty từng làm việc trong quá khứ. - Định dạng trả về là string, ví dụ: 'Chăm sóc khách hàng', 'Marketing', 'Lập trình backend', 'AI Engineer', .... - Xử lý ngoại lệ: + Nếu không có thông tin vị trí công việc thì trả về string rỗng ''."
         },
         {
             "type": "job_description",
@@ -116,15 +120,15 @@
         },
         {
             "type": "salary_expected",
-            "description": "- Chuỗi string chỉ giá trị tiền nhưng mang ý nghĩa là mức lương mong muốn, lương kỳ vọng, khác với tiền thông thường, khác với lương trong quá khứ, định dạng trả về dạng string: số tiền dạng int + đơn vị tiền dạng string, ví dụ: mong muốn lương 15 triệu đồng thì kết quả trả ra là 15.000.000 VNĐ, hoặc kỳ vọng 3 ngàn đô thì kết quả trả ra là 3.000 USD. Xử lý ngoại lệ: + Nếu không có thông tin về tiền lương mong muốn, kỳ vọng thì trả ra string rỗng"
+            "description": "- Chuỗi string chỉ giá trị tiền nhưng mang ý nghĩa là mức lương mong muốn, lương kỳ vọng, khác với tiền thông thường, khác với lương trong quá khứ, định dạng trả về dạng string: số tiền dạng int + đơn vị tiền dạng string, ví dụ: mong muốn lương 15 triệu đồng thì kết quả trả ra là 15.000.000 VNĐ, hoặc kỳ vọng 3 ngàn đô thì kết quả trả ra là 3.000 USD. Xử lý ngoại lệ: + Nếu không có thông tin về tiền lương mong muốn, kỳ vọng thì trả ra string rỗng ''."
         },
         {
             "type": "salary",
-            "description": "- Chuỗi string chỉ giá trị tiền nhưng mang ý nghĩa là lương đã từng nhận trong quá khứ, định dạng trả về dạng string: số tiền dạng int + đơn vị tiền dạng string, ví dụ: lương 10 triệu đồng thì kết quả trả ra là 10.000.000 VNĐ, hoặc thu nhập 1 ngàn đô thì kết quả trả ra là 1.000 USD. Xử lý ngoại lệ: + Nếu không có thông tin về tiền lương từng nhận trong quá khứ thì trả ra string rỗng"
+            "description": "- Chuỗi string chỉ giá trị tiền nhưng mang ý nghĩa là lương đã từng nhận trong quá khứ, định dạng trả về dạng string: số tiền dạng int + đơn vị tiền dạng string, ví dụ: lương 10 triệu đồng thì kết quả trả ra là 10.000.000 VNĐ, hoặc thu nhập 1 ngàn đô thì kết quả trả ra là 1.000 USD. Xử lý ngoại lệ: + Nếu không có thông tin về tiền lương từng nhận trong quá khứ thì trả ra string rỗng ''."
         },
         {
             "type": "money",
-            "description": "- Giá trị tiền nói chung, không mang ý nghĩa là tiền lương, định dạng trả về dạng string: số tiền dạng int + đơn vị tiền dạng string, ví dụ: đầu tư 100 triệu thì kết quả trả ra là 100.000.000 VNĐ, mua nhà 1 triệu đô thì kết quả trả ra là 1.000.000 USD. Xử lý ngoại lệ: + Nếu không có thông tin về số tiền nói chung, không phải lương thì trả ra string rỗng"
+            "description": "- Giá trị tiền nói chung, không mang ý nghĩa là tiền lương, định dạng trả về dạng string: số tiền dạng int + đơn vị tiền dạng string, ví dụ: đầu tư 100 triệu thì kết quả trả ra là 100.000.000 VNĐ, mua nhà 1 triệu đô thì kết quả trả ra là 1.000.000 USD. Xử lý ngoại lệ: + Nếu không có thông tin về số tiền nói chung, không phải lương thì trả ra string rỗng ''."
         },
         {
             "type": "skills",
@@ -136,7 +140,7 @@
         },
         {
             "type": "project_name",
-            "description": "- Mỗi ứng viên thường sẽ có phần các dự án đã thực hiện trong sơ yếu lý lịch, project_name là tên dự án, project mà ứng viên đã thực hiện trong quá khứ. - Định dạng trả về là string, ví dụ: 'Dự án: Mặt trời nhỏ', 'Project: Lập trình web học tập', .... - Xử lý ngoại lệ: + Nếu không có thông tin dự án, project mà ứng viên đã thực hiện thì trả về string rỗng."
+            "description": "- Mỗi ứng viên thường sẽ có phần các dự án đã thực hiện trong sơ yếu lý lịch, project_name là tên dự án, project mà ứng viên đã thực hiện trong quá khứ. - Định dạng trả về là string, ví dụ: 'Dự án: Mặt trời nhỏ', 'Project: Lập trình web học tập', .... - Xử lý ngoại lệ: + Nếu không có thông tin dự án, project mà ứng viên đã thực hiện thì trả về string rỗng ''."
         },
         {
             "type": "project_work",

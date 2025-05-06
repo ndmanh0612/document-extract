@@ -458,7 +458,7 @@ PROMPT_EXTRACT_DYNAMIC_FIELD = """Bạn là một chuyên gia trong việc phân
     - Với các trường thông tin là danh sách, BẮT BUỘC PHẢI trích xuất đầy đủ tất cả thông tin, không để thiếu thông tin nào.
     - Với các trường thông tin là string, format lại text để thành một đoạn ý nghĩa, không xuống dòng theo văn bản OCR gốc.
     - Không được bỏ sót bất kỳ thông tin nào có trong đoạn văn OCR.
-    - Trường nào không có thông tin trong đoạn văn bản OCR thì để là rỗng.
+    - Trường nào không có thông tin trong đoạn văn bản OCR thì để là rỗng ''.
     - Định dạng trả về là một object dưới dạng json.
 
 TEMPLATE DANH SÁCH CÁC TRƯỜNG CẦN BÓC TÁCH:
@@ -472,7 +472,7 @@ LƯU Ý:
    + Định dạng email
    + Từ không có ý nghĩa do nhận diện OCR các icon
    + Từ viết sai chính tả, dấu câu do nhận diện sai trong quá trình OCR hoặc nội dung văn bản gốc sai chính tả.
-- Tất cả các trường không trích xuất được thông tin thì sẽ để giá trị mặc định là chuỗi rỗng.
+- Tất cả các trường không trích xuất được thông tin thì sẽ để giá trị mặc định là chuỗi rỗng ''.
 """
 
 
