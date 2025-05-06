@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 from functions.utils import run_ocr
 from functions.call_gpt import extract_field, process_dynamic_field
+from functions.process_date import find_date_type, replace_datetime
 
 def collect_types(fields):
     types = set()
@@ -85,6 +86,8 @@ async def extract_cv(file_path, json_field):
 
     list_key_avatar = find_personal_photos(json_field)
 
+    list_key_dates, list_key_daterange = find_date_type(json_field)
+
     file_name = Path(file_path).name
     text_pages, time_ocr, base64_avatars = await run_ocr(
         str(file_path),
@@ -124,6 +127,8 @@ async def extract_cv(file_path, json_field):
     result_extract, tokens_in, tokens_out, time_gpt = process_dynamic_field(text_string.strip(), json_field, json_type)
 
     replace_avatar_keys(result_extract, list_key_avatar, base64_avatars)
+
+    replace_datetime(result_extract, list_key_dates, list_key_daterange)
 
     return result_extract, tokens_in, tokens_out, time_ocr, time_gpt
 
