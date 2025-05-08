@@ -4,7 +4,7 @@ import json
 import logging
 from pathlib import Path
 from functions.utils import run_ocr
-from functions.call_gpt import extract_field, process_dynamic_field
+from functions.call_gpt import gemini_extract_field, process_dynamic_field
 from functions.process_date import find_date_type, replace_datetime
 
 def collect_types(fields):
@@ -75,7 +75,7 @@ async def process_ocr(file_path):
 
     return text_pages, time_ocr
 
-async def extract_cv(file_path, json_field):
+async def extract_cv(file_path, json_field, use_model):
     """Xử lý OCR trên file và trích xuất thông tin CV"""
 
     if not isinstance(json_field, list):
@@ -124,11 +124,14 @@ async def extract_cv(file_path, json_field):
 
     print(text_string.strip())
 
-    result_extract, tokens_in, tokens_out, time_gpt = process_dynamic_field(text_string.strip(), json_field, json_type)
+    if use_model == "gpt":
+        result_extract, tokens_in, tokens_out, time_llm = process_dynamic_field(text_string.strip(), json_field, json_type)
+    elif use_model == "gemini":
+        result_extract, tokens_in, tokens_out, time_llm = gemini_extract_field(text_string.strip(), json_field, json_type)
 
     replace_avatar_keys(result_extract, list_key_avatar, base64_avatars)
 
     replace_datetime(result_extract, list_key_dates, list_key_daterange)
 
-    return result_extract, tokens_in, tokens_out, time_ocr, time_gpt
+    return result_extract, tokens_in, tokens_out, time_ocr, time_llm
 

@@ -18,7 +18,7 @@
         },
         {
             "type": "datetime",
-            "description": "- Kiểu dữ liệu datetime, TUYỆT ĐỐI PHẢI ép kiểu theo định dạng (ngày/tháng/năm) dd/mm/yyyy. - Xử lý ngoại lệ: + Nếu chỉ cung cấp năm (yyyy), MẶC ĐỊNH trả về 01/01/yyyy. + Nếu chỉ cung cấp tháng và năm (mm/yyyy), MẶC ĐỊNH trả về là 01/mm/yyyy. + Nếu cung cấp đầy đủ ngày tháng năm, format theo dạng dd/mm/yyyy + Nếu có cụm từ chỉ thời gian không xác định như 'hiện tại', 'nay' thì trả về tring rỗng ''."
+            "description": "- Kiểu dữ liệu datetime. - Xử lý ngoại lệ: + Nếu cung cấp đầy đủ ngày tháng năm, format theo dạng dd/mm/yyyy + Nếu có cụm từ chỉ thời gian không xác định như 'hiện tại', 'nay' thì trả về tring rỗng ''."
         }
     ],
     "type_cv": [

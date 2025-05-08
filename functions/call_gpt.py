@@ -9,6 +9,7 @@ import base64
 import json
 import logging
 import time
+import ast
 import os
 import io
 import re
@@ -468,6 +469,7 @@ NỘI DUNG ĐOẠN VĂN OCR:
 {RESULT_OCR}
 
 LƯU Ý:
+- Giá trị của mỗi chuỗi string PHẢI được format lại, xóa các ký tự đặc biệt '\n' hay '\t'.
 - Sửa lỗi chính tả:
    + Định dạng email
    + Từ không có ý nghĩa do nhận diện OCR các icon
@@ -697,13 +699,19 @@ def process_dynamic_field(text_ocr, json_field, json_type):
 
 
 def extract_json_content(text):
-    # Tìm kiếm phần giữa giữa ```json và ```
-    match = re.search(r"```json\s*(.*?)\s*```", text, re.DOTALL)
-    
-    if match:
-        return match.group(1).strip()  # Trả về nội dung JSON (giữa 2 dấu ```json và ```)
-    else:
-        return None  # Nếu không có đoạn JSON hợp lệ
+    try:
+        # Tìm kiếm phần giữa giữa ```json và ```
+        match = re.search(r"```json\s*(.*?)\s*```", text, re.DOTALL)
+        
+        if match:
+            result = match.group(1).strip()  # Trả về nội dung JSON (giữa 2 dấu ```json và ```)
+            return result
+        else:
+            return None
+            
+    except Exception as e:
+        logging.error(f"❌ Lỗi khi nhận Response từ Gemini")
+        raise e
     
 
 def gemini_extract_field(text_ocr, json_field, json_type):
@@ -722,13 +730,25 @@ def gemini_extract_field(text_ocr, json_field, json_type):
         )
         result = response.text
         result = extract_json_content(result)
-        result = json.loads(result)
+        print(f"Trước loads: {type(result)} \n{result}")
+        try:
+            result = json.loads(result)
+            print(f"Sau loads: {type(result)} \n{result}")
+        except:
+            print(f"Xử lý ngoại lệ nếu là dấu nháy đơn")
+            result = ast.literal_eval(result)
+            print(f"Nháy đơn: {type(result)} \n{result}")
         token_in = response.usage_metadata.prompt_token_count
         token_out = response.usage_metadata.candidates_token_count
         time_gpt = round(time.time() - s_time, 2)
 
         return result, token_in, token_out, time_gpt
-    except Exception as e:
-        print("ERROR call GPT: ", e)
-        return str(e), "", "", ""
+    except Exception as e1:
+        print(f"✅ Gemini lỗi, thử extract lại bằng GPT: {e1}")
+        try:
+            result_gpt, token_in, token_out, time_gpt = process_dynamic_field(text_ocr, json_field, json_type)
+            return result_gpt, token_in, token_out, time_gpt
+        except Exception as e2:
+            print(f"ERROR call GPT: {e2}")
+            return str(e2), "", "", ""
 
