@@ -128,15 +128,15 @@ def is_valid_file(file):
             file.file.seek(0, os.SEEK_END)
             file_size = file.file.tell()
             file.file.seek(0)
-        print("file_mime_type: ", file_mime_type, type(file_mime_type))
+        logging.info(f"file_mime_type: {file_mime_type}, {type(file_mime_type)}")
         # Kiểm tra phần mở rộng
-        print("ext: ", ext, type(ext))
-        if ext not in ALLOWED_EXTENSIONS:
-            return False, "❌ Unsupported file format."
+        logging.info(f"ext: {ext}, {type(ext)}")
+        # if ext not in ALLOWED_EXTENSIONS:
+        #     return False, "❌ Unsupported file format."
 
-        # Kiểm tra MIME type
-        if file_mime_type not in ALLOWED_MIME_TYPES:
-            return False, f"❌ Invalid MIME type: {file_mime_type}"
+        # # Kiểm tra MIME type
+        # if file_mime_type not in ALLOWED_MIME_TYPES:
+        #     return False, f"❌ Invalid MIME type: {file_mime_type}"
 
         # Kiểm tra kích thước file
         if file_size > MAX_FILE_SIZE:
