@@ -9,6 +9,7 @@ import base64
 import json
 import logging
 import time
+import ast
 import os
 import io
 import re
@@ -426,8 +427,8 @@ PROMPT_EXTRACT_DYNAMIC_FIELD = """Bạn là một chuyên gia trong việc phân
 2. Xác định rõ các **tiêu đề mục** (heading) trong sơ yếu lý lịch để phân đoạn văn bản đúng ngữ cảnh:
     - Các tiêu đề có thể viết in hoa hoặc thường, đôi khi đi kèm số thứ tự hoặc dấu phân cách.
     - Ví dụ: "KINH NGHIỆM LÀM VIỆC", "WORK EXPERIENCE", "HỌC VẤN", "EDUCATION", "SKILLS", "KỸ NĂNG", "THÔNG TIN LIÊN HỆ", "OBJECTIVE", "SUMMARY", "PROJECT", "CERTIFICATES", v.v.
-    - Phân biệt các loại địa chỉ: 'nơi sinh', 'nguyên quán', 'thường trú', ..., dựa vào thông tin ngữ cảnh và từ khóa xung quanh để phân biệt, nếu là 'nơi sinh' BẮT BUỘC PHẢI có cụm từ 'nơi sinh' đi kèm, tương tự với 'nguyên quán', ..., nếu bạn không thể xác định chính xác thì hãy MẶC ĐỊNH nó là địa chỉ 'thường trú' và 'chỗ ở hiện nay', TUYỆT ĐỐI không trích xuất vào 'nơi sinh'.
-    - Các phần thông tin có thể được trích xuất nhiều lần, ví dụ: các công việc trong dự án có thể trích xuất vào cả 'mô tả dự án' và 'mô tả công việc' trong kinh nghiệm làm việc.
+    - Phân biệt các loại địa chỉ: "nơi sinh", "nguyên quán", "thường trú", ..., dựa vào thông tin ngữ cảnh và từ khóa xung quanh để phân biệt, nếu là "nơi sinh" BẮT BUỘC PHẢI có cụm từ "nơi sinh" đi kèm, tương tự với "nguyên quán", ..., nếu bạn không thể xác định chính xác thì hãy MẶC ĐỊNH nó là địa chỉ "thường trú" và "chỗ ở hiện nay", TUYỆT ĐỐI không trích xuất vào "nơi sinh".
+    - Các phần thông tin có thể được trích xuất nhiều lần, ví dụ: các công việc trong dự án có thể trích xuất vào cả "mô tả dự án" và "mô tả công việc" trong kinh nghiệm làm việc.
 
 3. Trích xuất thông tin **Người tham chiếu / người xác nhận / người tham khảo**:
   - Nếu có thông tin về người tham chiếu (ví dụ: tên, chức vụ, công ty đang làm việc), dựa vào ngữ cảnh thông tin xung quanh để xác định công ty liên quan đến người tham chiếu.
@@ -436,30 +437,31 @@ PROMPT_EXTRACT_DYNAMIC_FIELD = """Bạn là một chuyên gia trong việc phân
   - Nếu không xác định được công ty liên quan đến người tham chiếu thì bỏ qua người tham chiếu.
         
 4. Xác định rõ cấu trúc Template và tất cả các trường cần bóc thông tin trong danh sách:
-    - Template là danh sách các trường thông tin cần bóc tách, mỗi trường là một đối tượng object có đầy đủ 'title': tên trường, 'description': mô tả của trường, 'type': định dạng dữ liệu kiểu của trường.
-        + Với những trường có 'type' là 'object' thì sẽ có thêm 1 khóa 'properties' để định nghĩa các thuộc tính của object đó.
-        + Với những trường có 'type' là 'arr' thì sẽ có thêm 1 khóa là 'children' để định nghĩa các phần tử trong danh sách. 'arr' BẮT BUỘC PHẢI kết hợp với 'type' khác gọi là 'type_child' để định nghĩa kiểu dữ liệu trả về của từng phần tử trong danh sách. Lúc này, tham chiếu chính xác đến 'type_child' để xác định mô tả và kiểu dữ liệu trả về của 'type_child', mỗi phần tử trong danh sách BẮT BUỘC PHẢI đúng kiểu dữ liệu 'type_child'.
+    - Template là danh sách các trường thông tin cần bóc tách, mỗi trường là một đối tượng object có đầy đủ "title": tên trường, "description": mô tả của trường, "type": định dạng dữ liệu kiểu của trường.
+        + Với những trường có "type" là "object" thì sẽ có thêm 1 khóa "properties" để định nghĩa các thuộc tính của object đó.
+        + Với những trường có "type" là "arr" thì sẽ có thêm 1 khóa là "children" để định nghĩa các phần tử trong danh sách. "arr" BẮT BUỘC PHẢI kết hợp với "type" khác gọi là "type_child" để định nghĩa kiểu dữ liệu trả về của từng phần tử trong danh sách. Lúc này, tham chiếu chính xác đến "type_child" để xác định mô tả và kiểu dữ liệu trả về của "type_child", mỗi phần tử trong danh sách BẮT BUỘC PHẢI đúng kiểu dữ liệu "type_child".
     - Các ví dụ kết hợp arr với type_child:
-        + Ví dụ 1: 'type_child' là 'project_work', có kiểu trả về là 'List[str]', định nghĩa một danh sách các công việc thực hiện khi làm dự án, thì arr[project_work]: là danh sách của các phần tử, mỗi phần tử là một danh sách công việc, tức là PHẢI TRẢ VỀ danh sách của danh sách như sau: [[danh sách work1], [danh sách work2]], TUYỆT ĐỐI không được bịa thêm kiểu trả về hoặc các cặp key-value khác.
-        + Ví dụ 2: 'type_child' là 'company', có kiểu trả về là 'str', định nghĩa tên một công ty mà ứng viên làm trong kinh nghiệm làm việc, thì arr[company]: là danh sách của các phần tử, mỗi phần tử là một tên công ty, tức là PHẢI TRẢ VỀ List[str] như sau: [tên công ty 1, tên công ty 2], TUYỆT ĐỐI không được bịa thêm kiểu trả về hoặc các cặp key-value khác.
-        + Tương tự với các 'type_child' khác, tham chiếu chính xác đến mô tả trong danh sách các kiểu dữ liệu rồi trả về BẮT BUỘC PHẢI ép kiểu trả về chính xác như trong định nghĩa của kiểu dữ liệu.
+        + Ví dụ 1: "type_child" là "project_work", có kiểu trả về là "List[str]", định nghĩa một danh sách các công việc thực hiện khi làm dự án, thì arr[project_work]: là danh sách của các phần tử, mỗi phần tử là một danh sách công việc, tức là PHẢI TRẢ VỀ danh sách của danh sách như sau: [[danh sách work1], [danh sách work2]], TUYỆT ĐỐI không được bịa thêm kiểu trả về hoặc các cặp key-value khác.
+        + Ví dụ 2: "type_child" là "company", có kiểu trả về là "str", định nghĩa tên một công ty mà ứng viên làm trong kinh nghiệm làm việc, thì arr[company]: là danh sách của các phần tử, mỗi phần tử là một tên công ty, tức là PHẢI TRẢ VỀ List[str] như sau: [tên công ty 1, tên công ty 2], TUYỆT ĐỐI không được bịa thêm kiểu trả về hoặc các cặp key-value khác.
+        + Tương tự với các "type_child" khác, tham chiếu chính xác đến mô tả trong danh sách các kiểu dữ liệu rồi trả về BẮT BUỘC PHẢI ép kiểu trả về chính xác như trong định nghĩa của kiểu dữ liệu.
     - Danh sách định dạng các kiểu dữ liệu của trường được định nghĩa như sau:
     {LIST_TYPE}
     
 5. Trích xuất nội dung thông tin các trường và trả kết quả theo template:
     - Từ cấu trúc Template và thông tin các trường cần bóc tách đã được xác định ở bước trước, trích xuất thông tin và trả về kết quả theo đúng Template:
-        + Với trường là không có type là arr thì trả về {{'tên title': 'nội dung trích xuất'}}
-        + Với trường có type là arr thì trả về {{'tên title': [nội dung từng phần tử]}}
-    - Trích xuất nội dung tương ứng với từng trường, khi nhiều trường có cùng kiểu dữ liệu 'type' thì hãy sử dụng `description` để hiểu ngữ cảnh và tìm thông tin đúng, đảm bảo phân biệt chính xác.
-        + Ví dụ: Tên của ứng viên có 'type' là 'name', tên của người giới thiệu cũng có 'type' là 'name' thì BẮT BUỘC PHẢI dựa vào 'title' và 'description', nếu không có 'description' thì PHẢI dựa vào ngữ cảnh thông tin xung quanh để phân biệt và trích xuất đúng tên.
-        + Làm tương tự với các 'type' khác, ví dụ 'phone', 'email'.
+        + Với trường là không có type là arr thì trả về {{"tên title": "nội dung trích xuất"}}
+        + Với trường có type là arr thì trả về {{"tên title": [nội dung từng phần tử]}}
+    - Trích xuất nội dung tương ứng với từng trường, khi nhiều trường có cùng kiểu dữ liệu "type" thì hãy sử dụng "description" để hiểu ngữ cảnh và tìm thông tin đúng, đảm bảo phân biệt chính xác.
+        + Ví dụ: Tên của ứng viên có "type" là "name", tên của người giới thiệu cũng có "type" là "name" thì BẮT BUỘC PHẢI dựa vào "title" và "description", nếu không có "description" thì PHẢI dựa vào ngữ cảnh thông tin xung quanh để phân biệt và trích xuất đúng tên.
+        + Làm tương tự với các "type" khác, ví dụ "phone", "email".
     - TUYỆT ĐỐI KHÔNG áp đặt, diễn giải hoặc suy luận thông tin từ văn bản gốc, mà vốn dĩ nó không có trong văn bản gốc.
     - Giữ nguyên chính tả và cách viết gốc từ văn bản OCR (trừ khi sai lỗi hiển nhiên như ký tự đặc biệt lỗi).
     - Với các trường thông tin là danh sách, BẮT BUỘC PHẢI trích xuất đầy đủ tất cả thông tin, không để thiếu thông tin nào.
-    - Với các trường thông tin là string, format lại text để thành một đoạn ý nghĩa, không xuống dòng theo văn bản OCR gốc.
     - Không được bỏ sót bất kỳ thông tin nào có trong đoạn văn OCR.
-    - Trường nào không có thông tin trong đoạn văn bản OCR thì để là rỗng ''.
-    - Định dạng trả về là một object dưới dạng json.
+    - Trường thời gian BẮT BUỘC phải được trả về dưới dạng chuỗi ngày/tháng/năm, chỉ bao gồm các số và dấu gạch chéo "/" ngăn cách, KHÔNG được chứa dấu ".", "-", khoảng trắng, hoặc các từ như "ngày", "tháng", "năm".
+    - Trường thông tin dạng chuỗi sau khi trích xuất PHẢI được định dạng lại thành một câu văn hoàn chỉnh, liền mạch, không giữ nguyên các ký tự xuống dòng \n, tab \t, hay các ngắt dòng trình bày theo bố cục trong văn bản gốc (như trong CV). Mục tiêu là tạo ra một chuỗi có cấu trúc rõ ràng, dễ đọc và hợp lý về ngữ nghĩa.
+    - Trường nào không có thông tin trong đoạn văn bản OCR thì để là rỗng "".
+    - Trả về JSON đúng theo tiêu chuẩn RFC 8259 (JSON Interchange Format). Không sử dụng dấu nháy đơn, không có chú thích, không có dấu phẩy thừa. Tất cả khóa và chuỗi đều phải nằm trong dấu ngoặc kép (").
 
 TEMPLATE DANH SÁCH CÁC TRƯỜNG CẦN BÓC TÁCH:
 {LIST_FIELD}
@@ -697,13 +699,19 @@ def process_dynamic_field(text_ocr, json_field, json_type):
 
 
 def extract_json_content(text):
-    # Tìm kiếm phần giữa giữa ```json và ```
-    match = re.search(r"```json\s*(.*?)\s*```", text, re.DOTALL)
-    
-    if match:
-        return match.group(1).strip()  # Trả về nội dung JSON (giữa 2 dấu ```json và ```)
-    else:
-        return None  # Nếu không có đoạn JSON hợp lệ
+    try:
+        # Tìm kiếm phần giữa giữa ```json và ```
+        match = re.search(r"```json\s*(.*?)\s*```", text, re.DOTALL)
+        
+        if match:
+            result = match.group(1).strip()  # Trả về nội dung JSON (giữa 2 dấu ```json và ```)
+            return result
+        else:
+            return None
+            
+    except Exception as e:
+        logging.error(f"❌ Lỗi khi nhận Response từ Gemini")
+        raise e
     
 
 def gemini_extract_field(text_ocr, json_field, json_type):
@@ -722,13 +730,27 @@ def gemini_extract_field(text_ocr, json_field, json_type):
         )
         result = response.text
         result = extract_json_content(result)
+        print(f"Trước loads: {type(result)} \n{result}")
         result = json.loads(result)
+        print(f"Sau loads: {type(result)} \n{result}")
+        # try:
+        #     result = json.loads(result)
+        #     print(f"Sau loads: {type(result)} \n{result}")
+        # except:
+        #     print(f"Xử lý ngoại lệ nếu là dấu nháy đơn")
+        #     result = ast.literal_eval(result)
+        #     print(f"Nháy đơn: {type(result)} \n{result}")
         token_in = response.usage_metadata.prompt_token_count
         token_out = response.usage_metadata.candidates_token_count
         time_gpt = round(time.time() - s_time, 2)
 
         return result, token_in, token_out, time_gpt
-    except Exception as e:
-        print("ERROR call GPT: ", e)
-        return str(e), "", "", ""
+    except Exception as e1:
+        print(f"✅ Gemini lỗi, thử extract lại bằng GPT: {e1}")
+        try:
+            result_gpt, token_in, token_out, time_gpt = process_dynamic_field(text_ocr, json_field, json_type)
+            return result_gpt, token_in, token_out, time_gpt
+        except Exception as e2:
+            print(f"ERROR call GPT: {e2}")
+            return str(e2), "", "", ""
 

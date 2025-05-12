@@ -26,19 +26,24 @@ def find_date_type(data):
 def parse_date(date_str):
     if not date_str:
         return date_str
-    if not isinstance(date_str, str):
-        return date_str
-    parts = date_str.strip().split("/")
-    if len(parts) == 1:
-        # Chỉ có năm
-        return f"01/01/{parts[0]}"
-    elif len(parts) == 2:
-        # Có tháng và năm
-        return f"01/{parts[0].zfill(2)}/{parts[1]}"
-    elif len(parts) == 3:
-        # Đủ ngày, tháng, năm
-        return f"{parts[0].zfill(2)}/{parts[1].zfill(2)}/{parts[2]}"
-    else:
+    if any(char.isdigit() or char == '/' for char in date_str):
+        try: 
+            parts = date_str.strip().split("/")
+            if len(parts) == 1:
+                # Chỉ có năm
+                return f"01/01/{parts[0]}"
+            elif len(parts) == 2:
+                # Có tháng và năm
+                return f"01/{parts[0].zfill(2)}/{parts[1]}"
+            elif len(parts) == 3:
+                # Đủ ngày, tháng, năm
+                return f"{parts[0].zfill(2)}/{parts[1].zfill(2)}/{parts[2]}"
+            else:
+                return ""
+        except Exception as e:
+            print(f"Lỗi parse thời gian!!")
+            raise e
+    if all(word.isalpha() for word in date_str.strip().split()):
         return ""
 
 

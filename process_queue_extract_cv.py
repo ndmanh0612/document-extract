@@ -44,6 +44,7 @@ def process_task(ch, method, properties, body):
     callback_url = message.get("callback_url")  # URL webhook
     metadata = message.get("metadata", {})
     json_field = metadata.get("json_field", {})
+    use_model = metadata.get("use_model", "gemini")
 
     logging.info(f"📂 Processing file: {file_url}")
 
@@ -68,8 +69,8 @@ def process_task(ch, method, properties, body):
 
     # 3. Xử lý extract CV và gửi kết quả qua Webhook
     logging.info(f"🔍 Running extract CV for: {file_path}")
-    result_extract, tokens_in, tokens_out, time_ocr, time_gpt = asyncio.get_event_loop().run_until_complete(extract_cv(file_path, json_field))
-    logging.info(f"🔍 Tokens in: {tokens_in}, Tokens out: {tokens_out}, Time_ocr: {time_ocr}, Time_gpt: {time_gpt}")
+    result_extract, tokens_in, tokens_out, time_ocr, time_llm = asyncio.get_event_loop().run_until_complete(extract_cv(file_path, json_field, use_model))
+    logging.info(f"🔍 Tokens in: {tokens_in}, Tokens out: {tokens_out}, Time_ocr: {time_ocr}, Time_LLM: {time_llm}, Model: {use_model}")
 
     # Xóa đường dẫn file
     if os.path.exists(file_path):

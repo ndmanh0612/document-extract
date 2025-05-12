@@ -18,7 +18,7 @@
         },
         {
             "type": "datetime",
-            "description": "- Kiểu dữ liệu datetime, TUYỆT ĐỐI PHẢI ép kiểu theo định dạng (ngày/tháng/năm) dd/mm/yyyy. - Xử lý ngoại lệ: + Nếu chỉ cung cấp năm (yyyy), MẶC ĐỊNH trả về 01/01/yyyy. + Nếu chỉ cung cấp tháng và năm (mm/yyyy), MẶC ĐỊNH trả về là 01/mm/yyyy. + Nếu cung cấp đầy đủ ngày tháng năm, format theo dạng dd/mm/yyyy + Nếu có cụm từ chỉ thời gian không xác định như 'hiện tại', 'nay' thì trả về tring rỗng ''."
+            "description": "- Kiểu dữ liệu datetime. - Xử lý ngoại lệ: + Nếu cung cấp đầy đủ ngày tháng năm, format theo dạng dd/mm/yyyy + Nếu có cụm từ chỉ thời gian không xác định như 'hiện tại', 'nay' thì trả về tring rỗng ''."
         }
     ],
     "type_cv": [
@@ -60,7 +60,7 @@
         },
         {
             "type": "address_detail",
-            "description": "- Một object chỉ thông tin địa chỉ. - Định dạng trả về là object với 3 key như sau: {'country': 'tên quốc gia', 'province': 'tên tỉnh hoặc tiểu bang', 'ward': 'tên phường hoặc xã'}. Với mỗi key, TUYỆT ĐỐI CHỈ lấy tên địa điểm, KHÔNG lấy các từ dẫn, ví dụ như: tỉnh, xã, phường, .... - Xử lý ngoại lệ: + Trong trường hợp key nào không có thông tin thì để giá trị string rỗng '', ví dụ địa chỉ là 'thành phố Hà Nội, nước Việt Nam' thì PHẢI trả về object với tên địa chỉ như sau: {'country': 'Việt Nam', 'province': 'Hà Nội', 'ward': ''}."
+            "description": "- Một object chỉ thông tin địa chỉ. - Định dạng trả về là object với 3 key như sau: {'country': 'tên quốc gia', 'province': 'tên tỉnh hoặc tiểu bang', 'ward': 'tên phường hoặc xã'}. Với mỗi key, chỉ bao gồm danh từ chỉ tên địa điểm, KHÔNG được chứa các từ dẫn như 'tỉnh', 'xã', 'phường', 'quận', 'thành phố',.... - Xử lý ngoại lệ: + Trong trường hợp key nào không có thông tin thì để giá trị string rỗng '', ví dụ địa chỉ là 'thành phố Hà Nội, nước Việt Nam' thì PHẢI trả về object với nội dung như sau: {'country': 'Việt Nam', 'province': 'Hà Nội', 'ward': ''}."
         },
         {
             "type": "personal_photo",

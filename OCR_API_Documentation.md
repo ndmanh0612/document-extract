@@ -52,6 +52,7 @@ Hệ thống OCR xử lý tài liệu, Extract CV ảnh và PDF thông qua Rabbi
     "transaction_id": "123456",
     "callback_url": "https://webhook.site/your-callback-url",
     "metadata": {
+        "use_model": "gemini", // optional, có thể bỏ qua
         "json_field": "Danh sách object các trường thông tin cần bóc"
     }
 }
@@ -68,6 +69,7 @@ Hệ thống OCR xử lý tài liệu, Extract CV ảnh và PDF thông qua Rabbi
 
 **Lưu ý:**  
 - Nếu `callback_url` không hợp lệ, API sẽ trả lỗi `400 Bad Request`.
+- `use_model`: có 2 option là `gemini` hoặc `gpt`, mặc định sử dụng `gemini`, nếu `gemini` lỗi thì gọi `gpt`.
 - Danh sách object các trường cần bóc tách định nghĩa theo template bên dưới.
 
 **Template danh sách các trường cần bóc tách:**
