@@ -45,6 +45,7 @@ ALLOWED_MIME_TYPES = {
     "application/vnd.ms-powerpoint",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/vnd.ms-excel",
+    "application/octet-stream",
 }
 
 
