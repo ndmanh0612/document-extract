@@ -39,13 +39,15 @@ def extract_text_from_docx(file_path):
 
 def parse_doc_and_docx(file_path):
     """Xử lý cả file .doc và .docx."""
-    if file_path.endswith(".doc"):  
+    if file_path.endswith(".doc"):
+        logging.info(f"📂 File Doc: {file_path}")
         file_path = convert_doc_to_docx(file_path)  
         if not file_path:
             return []
 
     try:
         with open(file_path, "rb") as doc_file:
+            logging.info(f"📂 Đọc file: {file_path}")
             result = mammoth.extract_raw_text(doc_file)
         text = result.value or ""
     except Exception:

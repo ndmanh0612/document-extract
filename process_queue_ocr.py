@@ -58,6 +58,7 @@ def process_task(ch, method, properties, body):
         # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
+    logging.info(f"📂 Done download file: {file_url}")
     # 2. Validate file
     is_valid, msg = is_valid_file(file_path)
     if not is_valid:
