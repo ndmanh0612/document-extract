@@ -112,7 +112,6 @@ def download_file(url):
 
 def is_valid_file(file):
     """Kiểm tra file hợp lệ: đúng định dạng, MIME type & kích thước."""
-    print("file_mime_type: ", file_mime_type)
     try:
         # Kiểm tra nếu file là đường dẫn (str hoặc Path) hoặc file object
         if isinstance(file, (str, Path)):
@@ -128,8 +127,9 @@ def is_valid_file(file):
             file.file.seek(0, os.SEEK_END)
             file_size = file.file.tell()
             file.file.seek(0)
-
+        print("file_mime_type: ", file_mime_type, type(file_mime_type))
         # Kiểm tra phần mở rộng
+        print("ext: ", ext, type(ext))
         if ext not in ALLOWED_EXTENSIONS:
             return False, "❌ Unsupported file format."
 
