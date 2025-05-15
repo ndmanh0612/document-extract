@@ -8,33 +8,55 @@ from functions.process_powerpoint import parse_ppt_and_pptx
 from functions.process_pdf import process_pdf_text
 from functions.process_image import infer_ocr
 import time
+import fitz
+import logging
 
-async def run_ocr(file_path, batch_size, use_gpt, file_name):
+def valid_pdf(file_path):
+    doc = fitz.open(file_path)
+    total_text = ""
+    
+    for page in doc:
+        text = page.get_text()
+        total_text += text + " "
+    
+    word_count = len(total_text.strip().split())
+
+    if word_count < 150:
+        return False
+    return True
+
+
+async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata, url_idx, total_url, total_progress, no_failed):
     s_time = time.time()
     full_text = []
     base64_avatars = []
+    push_page_queue = False
 
     # ======== XỬ LÝ FILE PDF ==========
     if file_name.endswith(".pdf"):
-        text, is_pdf_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size)
+        is_pdf_text = valid_pdf(file_path)
         if is_pdf_text:
-            full_text = text
+            full_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size, mode_use=mode_use, metadata=metadata, url_idx=url_idx, total_url=total_url, total_progress=total_progress, no_failed=no_failed)
         else:
             docs = DocumentFile.from_pdf(file_path)
             if docs is None:
-                raise ValueError("Lỗi Doctr đọc file pdf")
+                logging.error("❌ Lỗi Doctr đọc file pdf")
+                return [], 0, [], False
             images = [Image.fromarray(doc) for doc in docs]
-            full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt)
+            full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata=metadata, url_idx=url_idx, total_url=total_url, total_progress=total_progress, no_failed=no_failed)
             assert len(images) == len(full_text), "Danh sách trang text và danh sách ảnh không bằng nhau"
+        push_page_queue = True
 
     # ======== XỬ LÝ FILE IMAGE ==========
     elif file_name.endswith((".png", ".jpg", ".jpeg")):
         doc = DocumentFile.from_images(file_path)
         if doc is None:
-            raise ValueError("Lỗi Doctr đọc file ảnh")
+            logging.error("❌ Lỗi Doctr đọc file ảnh")
+            return [], 0, [], False
         images = [Image.fromarray(doc[0])]
-        full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt)
+        full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata=metadata, url_idx=url_idx, total_url=total_url, total_progress=total_progress, no_failed=no_failed)
         assert len(images) == len(full_text), "Danh sách trang text và danh sách ảnh không bằng nhau"
+        push_page_queue = True
 
     # ======== XỬ LÝ FILE DOC ==========
     elif file_name.endswith(("doc", "docx")):
@@ -58,5 +80,5 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name):
 
     time_ocr = round(time.time() - s_time, 2)
 
-    return full_text, time_ocr, base64_avatars
+    return full_text, time_ocr, base64_avatars, push_page_queue
 

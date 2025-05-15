@@ -32,20 +32,20 @@ ALLOWED_EXTENSIONS = {
 }
 
 ALLOWED_MIME_TYPES = {
-    "image/jpeg",
-    "image/png",
-    "application/pdf",
-    "application/msword",  
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "text/plain",
-    "application/epub+zip",
-    "application/vnd.oasis.opendocument.text",
-    "application/vnd.oasis.opendocument.spreadsheet", 
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "application/vnd.ms-powerpoint",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "application/vnd.ms-excel",
+    "image/jpeg", # .jpg, .jpeg
+    "image/png", # .png
+    "application/pdf", # .pdf
+    "application/msword", # .doc
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document", # .docx
+    "application/epub+zip", # .epub
+    "application/vnd.oasis.opendocument.text", # .odt
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation", # .pptx
+    "application/vnd.ms-powerpoint", # .ppt
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", # .xlsx
+    "application/vnd.ms-excel", # .xls
+    "application/vnd.oasis.opendocument.spreadsheet", # .ods
     "application/octet-stream",
+    # "text/plain",
 }
 
 
@@ -60,7 +60,7 @@ MIME_EXTENSION_MAP = {
     "application/msword": ".doc", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
     "application/vnd.ms-excel": ".xls", "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
     "application/vnd.ms-powerpoint": ".ppt", "application/epub+zip": ".epub",
-    "application/vnd.oasis.opendocument.text": ".odt",
+    "application/vnd.oasis.opendocument.text": ".odt", "application/vnd.oasis.opendocument.spreadsheet": ".ods",
 }
 
 def download_file(url):
@@ -104,11 +104,11 @@ def download_file(url):
         # Trả về đường dẫn tuyệt đối
         abs_path = temp_path.resolve()
 
-        logging.info(f"File downloaded to: {abs_path}")
+        logging.info(f"📂 File downloaded to: {abs_path}")
         return abs_path
 
     except Exception as e:
-        logging.error(f"Download failed: {e}")
+        logging.error(f"❌ Download failed: {e}")
         return None
 
 def is_valid_file(file):
@@ -128,55 +128,51 @@ def is_valid_file(file):
             file.file.seek(0, os.SEEK_END)
             file_size = file.file.tell()
             file.file.seek(0)
-        logging.info(f"file_mime_type: {file_mime_type}, {type(file_mime_type)}")
-        # Kiểm tra phần mở rộng
-        logging.info(f"ext: {ext}, {type(ext)}")
-        # if ext not in ALLOWED_EXTENSIONS:
-        #     return False, "❌ Unsupported file format."
+        logging.info(f"📂 File_mime_type: {file_mime_type}, {type(file_mime_type)}")
+        logging.info(f"📂 Ext: {ext}, {type(ext)}")
+        if ext not in ALLOWED_EXTENSIONS:
+            return False, "Unsupported file format."
 
-        # # Kiểm tra MIME type
-        # if file_mime_type not in ALLOWED_MIME_TYPES:
-        #     return False, f"❌ Invalid MIME type: {file_mime_type}"
+        # Kiểm tra MIME type
+        if file_mime_type not in ALLOWED_MIME_TYPES:
+            return False, f"Invalid MIME type: {file_mime_type}"
 
         # Kiểm tra kích thước file
         if file_size > MAX_FILE_SIZE:
-            return False, "❌ File size exceeds the allowed limit of 500MB."
+            return False, "File size exceeds the allowed limit of 500MB."
 
         return True, "✅ File is valid."
     except Exception as e:
-        return False, f"❌ Validation error: {str(e)}"
+        return False, f"Validation error: {str(e)}"
 
 def send_to_webhook(callback_url: str, transaction_id: str, result: dict):
     try:
         message = {"transaction_id": transaction_id, "data": result}
-        logging.info(f"Sent sucessful message : {message}")
         response = requests.post(
             callback_url,
             json= message,
-            timeout=5  # Timeout 5 giây để tránh treo request
+            timeout=10  # Timeout 10 giây để tránh treo request
         )
         response.raise_for_status()  # Bắt lỗi nếu HTTP status code >= 400
-        logging.info(f"✅ Webhook sent successfully: {callback_url}")
+        logging.info(f"Sent sucessful message : {message}")
+        # logging.info(f"✅ Webhook sent successfully: {callback_url}, {message}")
         return "success"
 
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code
-        if status_code in [400, 403, 404, 422]:
+        if status_code in [400, 403, 404, 422]: # Lỗi phía client (URL sai, không có quyền, dữ liệu không hợp lệ…)
             logging.error(f"❌ Webhook failed permanently ({status_code}): {e}")
             return "permanent_fail"
-        elif status_code in [500, 503]:
-            logging.warning(f"🔄 Webhook temporary failure ({status_code}), will retry: {e}")
-            return "retry"
+        elif status_code in [500, 503]: #  Lỗi tạm thời phía server
+            return (f"🔄 Webhook temporary failure ({status_code}), will retry: {e}")
 
-    except requests.exceptions.ConnectionError:
-        logging.warning("🔄 Webhook connection error, will retry.")
-        return "retry"
+    except requests.exceptions.ConnectionError: # Khi không thể kết nối đến callback_url (ví dụ: hostname sai, mất mạng…).
+        return "🔄 Webhook connection error, will retry."
 
-    except requests.exceptions.Timeout:
-        logging.warning("🔄 Webhook timeout, will retry.")
-        return "retry"
+    except requests.exceptions.Timeout: # Khi request quá thời gian giới hạn (ở đây là timeout=10 giây).
+        return "🔄 Webhook timeout, will retry."
 
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException as e: # Đây là lỗi tổng quát, bắt mọi exception còn lại của requests.
         logging.error(f"❌ Unexpected error: {e}")
         return "permanent_fail"
     

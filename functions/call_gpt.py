@@ -449,8 +449,9 @@ PROMPT_EXTRACT_DYNAMIC_FIELD = """Bạn là một chuyên gia trong việc phân
     
 5. Trích xuất nội dung thông tin các trường và trả kết quả theo template:
     - Từ cấu trúc Template và thông tin các trường cần bóc tách đã được xác định ở bước trước, trích xuất thông tin và trả về kết quả theo đúng Template:
-        + Với trường là không có type là arr thì trả về {{"tên title": "nội dung trích xuất"}}
-        + Với trường có type là arr thì trả về {{"tên title": [nội dung từng phần tử]}}
+        + Với trường không có "type" là "arr" thì BẮT BUỘC trả về {{"tên title": "nội dung trích xuất"}}
+        + Ví dụ một trường cần trích xuất như sau: {{"title": "ho_ten", "description": "", "type": "name"}}, thì PHẢI trả về {{"ho_ten": "thông tin trích xuất được"}}
+        + Với trường có "type" là "arr" thì BẮT BUỘC trả về {{"tên title": [nội dung từng phần tử]}}
     - Trích xuất nội dung tương ứng với từng trường, khi nhiều trường có cùng kiểu dữ liệu "type" thì hãy sử dụng "description" để hiểu ngữ cảnh và tìm thông tin đúng, đảm bảo phân biệt chính xác.
         + Ví dụ: Tên của ứng viên có "type" là "name", tên của người giới thiệu cũng có "type" là "name" thì BẮT BUỘC PHẢI dựa vào "title" và "description", nếu không có "description" thì PHẢI dựa vào ngữ cảnh thông tin xung quanh để phân biệt và trích xuất đúng tên.
         + Làm tương tự với các "type" khác, ví dụ "phone", "email".
@@ -458,7 +459,7 @@ PROMPT_EXTRACT_DYNAMIC_FIELD = """Bạn là một chuyên gia trong việc phân
     - Giữ nguyên chính tả và cách viết gốc từ văn bản OCR (trừ khi sai lỗi hiển nhiên như ký tự đặc biệt lỗi).
     - Với các trường thông tin là danh sách, BẮT BUỘC PHẢI trích xuất đầy đủ tất cả thông tin, không để thiếu thông tin nào.
     - Không được bỏ sót bất kỳ thông tin nào có trong đoạn văn OCR.
-    - Trường thời gian BẮT BUỘC phải được trả về dưới dạng chuỗi ngày/tháng/năm, chỉ bao gồm các số và dấu gạch chéo "/" ngăn cách, KHÔNG được chứa dấu ".", "-", khoảng trắng, hoặc các từ như "ngày", "tháng", "năm".
+    - Trường thời gian BẮT BUỘC trả về dưới dạng chuỗi ngày/tháng/năm, CHỈ bao gồm các số và dấu gạch chéo "/" ngăn cách, TUYỆT ĐỐI KHÔNG chứa dấu ".", "-", khoảng trắng, hoặc các từ như "ngày", "tháng", "năm".
     - Trường thông tin dạng chuỗi sau khi trích xuất PHẢI được định dạng lại thành một câu văn hoàn chỉnh, liền mạch, không giữ nguyên các ký tự xuống dòng \n, tab \t, hay các ngắt dòng trình bày theo bố cục trong văn bản gốc (như trong CV). Mục tiêu là tạo ra một chuỗi có cấu trúc rõ ràng, dễ đọc và hợp lý về ngữ nghĩa.
     - Trường nào không có thông tin trong đoạn văn bản OCR thì để là rỗng "".
     - Trả về JSON đúng theo tiêu chuẩn RFC 8259 (JSON Interchange Format). Không sử dụng dấu nháy đơn, không có chú thích, không có dấu phẩy thừa. Tất cả khóa và chuỗi đều phải nằm trong dấu ngoặc kép (").
@@ -687,8 +688,8 @@ def dynamic_extract_field(text_ocr, json_field, json_type):
 
         return result, prompt_tokens, completion_tokens, time_gpt
     except Exception as e:
-        print("ERROR call GPT: ", e)
-        return str(e), "", "", ""
+        logging.error(f"❌ ERROR call GPT: {e}")
+        return "", "", "", ""
 
 
 def process_dynamic_field(text_ocr, json_field, json_type):
@@ -707,11 +708,11 @@ def extract_json_content(text):
             result = match.group(1).strip()  # Trả về nội dung JSON (giữa 2 dấu ```json và ```)
             return result
         else:
-            return None
+            return ""
             
     except Exception as e:
-        logging.error(f"❌ Lỗi khi nhận Response từ Gemini")
-        raise e
+        logging.error(f"❌ Lỗi khi xử lý response từ Gemini")
+        return ""
     
 
 def gemini_extract_field(text_ocr, json_field, json_type):
@@ -730,9 +731,9 @@ def gemini_extract_field(text_ocr, json_field, json_type):
         )
         result = response.text
         result = extract_json_content(result)
-        print(f"Trước loads: {type(result)} \n{result}")
+        logging.info(f"📂 Trước loads: {type(result)} \n{result}")
         result = json.loads(result)
-        print(f"Sau loads: {type(result)} \n{result}")
+        logging.info(f"📂 Sau loads: {type(result)} \n{result}")
         # try:
         #     result = json.loads(result)
         #     print(f"Sau loads: {type(result)} \n{result}")
@@ -746,11 +747,11 @@ def gemini_extract_field(text_ocr, json_field, json_type):
 
         return result, token_in, token_out, time_gpt
     except Exception as e1:
-        print(f"✅ Gemini lỗi, thử extract lại bằng GPT: {e1}")
+        logging.error(f"❌ Gemini lỗi, thử extract lại bằng GPT: {e1}")
         try:
             result_gpt, token_in, token_out, time_gpt = process_dynamic_field(text_ocr, json_field, json_type)
             return result_gpt, token_in, token_out, time_gpt
         except Exception as e2:
-            print(f"ERROR call GPT: {e2}")
-            return str(e2), "", "", ""
+            logging.error(f"❌ ERROR call GPT: {e2}")
+            return "", "", "", ""
 

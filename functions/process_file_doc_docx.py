@@ -24,7 +24,7 @@ def convert_doc_to_docx(doc_path):
             new_docx_path = os.path.join(output_dir, docx_filename)
             return new_docx_path if os.path.exists(new_docx_path) else None
     except Exception as e:
-        print(f"Lỗi khi chuyển đổi {doc_path}: {e}")
+        logging.error(f"Lỗi khi chuyển đổi {doc_path}: {e}")
         return None
     
 def extract_text_from_docx(file_path):
@@ -41,8 +41,9 @@ def parse_doc_and_docx(file_path):
     """Xử lý cả file .doc và .docx."""
     if file_path.endswith(".doc"):
         logging.info(f"📂 File Doc: {file_path}")
-        file_path = convert_doc_to_docx(file_path)  
+        file_path = convert_doc_to_docx(file_path)
         if not file_path:
+            logging.error(f"❌ Không thể chuyển đổi {file_path} sang Docx!!!")
             return []
 
     try:

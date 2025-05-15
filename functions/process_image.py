@@ -9,8 +9,16 @@ from functions.vietocr_doctr import VietOCRDoctrPredictor
 from vietocr.tool.config import Cfg
 from doclayout_yolo import YOLOv10
 import os
+import json
 import base64
+import logging
 from io import BytesIO
+import pika
+import os
+from dotenv import load_dotenv
+
+# Load biến môi trường
+load_dotenv()
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -25,7 +33,29 @@ model_doclayout = YOLOv10(
     "functions/model/doclayout_yolo_docstructbench_imgsz1024.pt"
 ).to(device)
 
-def infer_ocr(images, batch_size, use_gpt=True):
+# Cấu hình RabbitMQ
+RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
+RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
+RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "admin123")
+QUEUE_OCR = os.getenv("RABBITMQ_QUEUE_OCR", "ocr_queue")
+PAGE_QUEUE = os.getenv("RABBITMQ_PAGE_QUEUE", "page_queue")
+
+def get_rabbitmq_connection():
+    credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+    params = pika.ConnectionParameters(
+        host=RABBITMQ_HOST,
+        credentials=credentials,
+        port=5672,
+        connection_attempts=3,
+        retry_delay=5,
+        socket_timeout=10,
+        heartbeat=600,
+        blocked_connection_timeout=300
+    )
+    return pika.BlockingConnection(params)
+    
+
+def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None, url_idx=0, total_url=0, total_progress=0, no_failed=True):
     """OCR xử lý danh sách ảnh
 
     Parameters
@@ -34,6 +64,18 @@ def infer_ocr(images, batch_size, use_gpt=True):
         danh sách ảnh cần OCR dạng PIL.Image
     use_gpt : bool
         sử dụng gpt để bóc các trang có bảng
+    mode_use : str (cv hoặc ocr)
+        nếu là ocr thì trả về queue theo batch
+    metadata : dict
+        các tham số để gửi về page_quere
+    url_idx : int
+        thứ tự url trong list url
+    total_url : int
+        tổng số url trong list
+    total_progress : float
+        tổng số url trong list
+    no_failed : bool
+        có file nào trong list url ocr failed chưa
         
     Returns
     ----------
@@ -46,8 +88,15 @@ def infer_ocr(images, batch_size, use_gpt=True):
 
     full_text = []
     base64_avatars = []
+    total_page = len(images)
 
-    for batch in image_batches:
+    if mode_use == "ocr":
+        transaction_id = metadata["transaction_id"]
+        file_url = metadata["file_url"]
+        callback_url = metadata["callback_url"]
+        metadata = metadata["metadata"]
+
+    for batch_id, batch in enumerate(image_batches):
         img_list_np = [np.array(img) for img in batch]
 
         list_tables_page, list_layout_page, list_avatar_page = detect_layout(
@@ -221,6 +270,49 @@ def infer_ocr(images, batch_size, use_gpt=True):
                     id_gpt += 1
             full_text.extend(full_text_batch)
             base64_avatars.extend(base64_avatars_batch)
+
+            # Nếu là ocr thì bắn sang page_queue từng batch
+            if mode_use == "ocr":
+                connection = get_rabbitmq_connection()
+                channel = connection.channel()
+                channel.queue_declare(queue=PAGE_QUEUE, durable=True)
+
+                last_page_process = int(batch_id * batch_size + len(full_text_batch))
+                progress = (len(full_text_batch) / total_page) * (1 / total_url)
+                # print(f"progress: {progress}")
+                total_progress += progress
+
+                status = ""
+                if no_failed and url_idx == total_url:
+                    status = "success"
+                    total_progress = 1
+                else:
+                    status = "processing"
+
+                for number, text in enumerate(full_text_batch):
+                    page_number = int(batch_id * batch_size + number + 1)
+                    page_message = {
+                        "transaction_id": transaction_id,
+                        "file_url": file_url,
+                        "url_idx": url_idx,
+                        "total_url": total_url,
+                        "status": status,
+                        "total_progress": total_progress,
+                        "page_number": page_number,
+                        "text": text,
+                        "callback_url": callback_url,
+                        "metadata": metadata
+                    }
+                    channel.basic_publish(
+                        exchange="",
+                        routing_key=PAGE_QUEUE,
+                        body=json.dumps(page_message),
+                        properties=pika.BasicProperties(delivery_mode=2),
+                    )
+                    logging.info(f"✅ Pushed page: {page_number}, transaction_id: {transaction_id} to PAGE_QUEUE")
+
+                connection.close()
+                # ch.basic_ack(delivery_tag=method.delivery_tag)
         
         torch.cuda.empty_cache()
 

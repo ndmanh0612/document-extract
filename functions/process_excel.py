@@ -16,8 +16,6 @@ def parse_excel(file_path):
             engine = "xlrd"
         elif file_path.lower().endswith(".ods"):
             engine = "odf"
-        else:
-            raise ValueError("File không được hỗ trợ.")
 
         # Đọc text từ tất cả các sheet
         excel_data = pd.read_excel(file_path, sheet_name=None, engine=engine)
@@ -31,5 +29,5 @@ def parse_excel(file_path):
 
         return result
     except Exception as e:
-        logging.error(f"Lỗi khi đọc file Excel: {e}")
+        logging.error(f"❌ Lỗi khi đọc file Excel: {e}")
         return []

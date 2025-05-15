@@ -8,7 +8,7 @@ import requests
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, HttpUrl
 from requests.exceptions import RequestException
-from typing import Optional, Dict
+from typing import Optional, Dict, List
 from dotenv import load_dotenv  # Load ENV
 from urllib.parse import urlparse
 import socket
@@ -32,10 +32,15 @@ app = FastAPI()
 
 # Model request đầu vào
 class TaskRequest(BaseModel):
-    file_url: HttpUrl  # Đảm bảo URL hợp lệ
+    file_url: List[HttpUrl] | HttpUrl  # Đảm bảo URL hợp lệ
     transaction_id: str
-    callback_url: HttpUrl | None = None  # Tùy chọn, nếu cần webhook
+    callback_url: HttpUrl # Đảm bảo webhook trả về hợp lệ
     metadata: Optional[Dict] = None  # Tùy chọn, có thể chứa bất kỳ dữ liệu nào
+
+def get_rabbitmq_connection():
+    credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+    params = pika.ConnectionParameters(host=RABBITMQ_HOST,credentials=credentials)
+    return pika.BlockingConnection(params)
 
 def is_valid_webhook(url: str, timeout: float = 3.0) -> bool:
     """
@@ -48,15 +53,13 @@ def is_valid_webhook(url: str, timeout: float = 3.0) -> bool:
         with socket.create_connection((host, port), timeout=timeout):
             return True
     except Exception as e:
-        print(f"⚠️ Webhook check failed: {e}")
+        logging.error(f"⚠️ Webhook check failed: {e}")
         return False
 
 def publish_message_ocr(message):
     """Gửi task OCR vào RabbitMQ"""
     try:
-        credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
-        parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
-        connection = pika.BlockingConnection(parameters)
+        connection = get_rabbitmq_connection()
         channel = connection.channel()
         channel.queue_declare(queue=QUEUE_OCR, durable=True)
 
@@ -77,9 +80,7 @@ def publish_message_ocr(message):
 def publish_message_extract_cv(message):
     """Gửi task Extract CV vào RabbitMQ"""
     try:
-        credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
-        parameters = pika.ConnectionParameters(host=RABBITMQ_HOST, credentials=credentials)
-        connection = pika.BlockingConnection(parameters)
+        connection = get_rabbitmq_connection()
         channel = connection.channel()
         channel.queue_declare(queue=QUEUE_EXTRACT_CV, durable=True)
 
@@ -105,11 +106,16 @@ async def submit_task_ocr(request: TaskRequest):
             raise HTTPException(status_code=400, detail="❌ Callback URL is not reachable.")
     
     task_id = str(uuid.uuid4())
+    file_url = request.file_url
+    if isinstance(file_url, HttpUrl):
+        file_url = [str(file_url)]
+    if isinstance(file_url, List):
+        file_url = [str(url) for url in file_url]
     message = {
         "task_id": task_id,
-        "file_url": str(request.file_url),
+        "file_url": file_url,
         "transaction_id": request.transaction_id,
-        "callback_url": str(request.callback_url) if request.callback_url else None,
+        "callback_url": str(request.callback_url),
         "metadata": request.metadata if request.metadata else {}
     }
     
@@ -130,11 +136,16 @@ async def extract_cv_task(request: TaskRequest):
             raise HTTPException(status_code=400, detail="❌ Callback URL is not reachable.")
     
     task_id = str(uuid.uuid4())
+    file_url = request.file_url
+    if isinstance(file_url, HttpUrl):
+        file_url = str(file_url)
+    if isinstance(file_url, List):
+        file_url = str(file_url[0])
     message = {
         "task_id": task_id,
-        "file_url": str(request.file_url),
+        "file_url": file_url,
         "transaction_id": request.transaction_id,
-        "callback_url": str(request.callback_url) if request.callback_url else None,
+        "callback_url": str(request.callback_url),
         "metadata": request.metadata if request.metadata else {}
     }
     

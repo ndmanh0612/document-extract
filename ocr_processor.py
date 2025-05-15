@@ -62,18 +62,24 @@ def find_personal_photos(data):
 
     return titles
 
-async def process_ocr(file_path):
+async def process_ocr(file_path, metadata, url_idx, total_url, total_progress, no_failed):
     """Xử lý OCR trên file và trả về danh sách các trang"""
 
     file_name = Path(file_path).name
-    text_pages, time_ocr, base64_avatars = await run_ocr(
+    text_pages, time_ocr, base64_avatars, push_page_queue = await run_ocr(
         str(file_path),
-        batch_size=32,
+        batch_size=4,
         use_gpt=True, 
-        file_name=file_name
+        file_name=file_name,
+        mode_use="ocr",
+        metadata=metadata,
+        url_idx=url_idx,
+        total_url=total_url,
+        total_progress=total_progress,
+        no_failed=no_failed
     )
 
-    return text_pages, time_ocr
+    return text_pages, time_ocr, push_page_queue
 
 async def extract_cv(file_path, json_field, use_model):
     """Xử lý OCR trên file và trích xuất thông tin CV"""
@@ -89,11 +95,17 @@ async def extract_cv(file_path, json_field, use_model):
     list_key_dates, list_key_daterange = find_date_type(json_field)
 
     file_name = Path(file_path).name
-    text_pages, time_ocr, base64_avatars = await run_ocr(
+    text_pages, time_ocr, base64_avatars, push_page_queue = await run_ocr(
         str(file_path),
-        batch_size=32,
+        batch_size=4,
         use_gpt=False, 
-        file_name=file_name
+        file_name=file_name,
+        mode_use="cv",
+        metadata=None,
+        url_idx=1,
+        total_url=1,
+        total_progress=0,
+        no_failed=True
     )
 
     text_string = ""
@@ -122,7 +134,7 @@ async def extract_cv(file_path, json_field, use_model):
                 json_type.append(item)
     json_type.extend(type_default)
 
-    print(text_string.strip())
+    logging.info(f"📂 Text OCR CV: \n{text_string.strip()}")
 
     if use_model == "gpt":
         result_extract, tokens_in, tokens_out, time_llm = process_dynamic_field(text_string.strip(), json_field, json_type)
