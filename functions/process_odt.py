@@ -6,9 +6,13 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 
 
 def parse_odt(file_path):
-    doc = load(file_path)
-    text = []
-    for element in doc.getElementsByType(P):
-        text.append(str(element.firstChild) if element.firstChild else "")
-    extracted_text = '\n'.join(text)
-    return chunk_text(extracted_text)
+    try:
+        doc = load(file_path)
+        text = []
+        for element in doc.getElementsByType(P):
+            text.append(str(element.firstChild) if element.firstChild else "")
+        extracted_text = '\n'.join(text)
+        return chunk_text(extracted_text)
+    except:
+        logging.error(f"❌ Xử lý lỗi file .odt")
+        return []

@@ -51,7 +51,7 @@ def parse_ppt_and_pptx(file_path):
         pptx_path = convert_ppt_to_pptx(file_path)
         if not pptx_path:
             logging.error(f"❌ Không thể chuyển đổi {file_path} sang .pptx!!!")
-            return
+            return []
     else:
         pptx_path = file_path  # Nếu đã là .pptx thì không cần convert
 

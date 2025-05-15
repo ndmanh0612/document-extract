@@ -41,7 +41,7 @@ def get_rabbitmq_connection():
     )
     return pika.BlockingConnection(params)
 
-def process_pdf_text(pdf_path, batch_size, dpi=300, mode_use="cv", metadata=None, url_idx=0, total_url=0, total_progress=0, no_failed=True):
+def process_pdf_text(pdf_path, batch_size, dpi=300, mode_use="cv", metadata=None, url_idx=1, total_url=1, total_progress=0, no_failed=True, lst_url=[]):
     """Trích xuất nội dung pdf text
 
     Parameters
@@ -60,6 +60,8 @@ def process_pdf_text(pdf_path, batch_size, dpi=300, mode_use="cv", metadata=None
         phần trăm hoàn thành ocr hiện tại
     no_failed : bool
         có file nào trong list url ocr failed chưa
+    lst_url : List[Dict]
+        danh sách trạng thái của các url
 
     Returns
     ----------
@@ -88,59 +90,63 @@ def process_pdf_text(pdf_path, batch_size, dpi=300, mode_use="cv", metadata=None
         metadata = metadata["metadata"]
 
     for batch_id, batch in enumerate(image_batches):
-        img_list_np = [np.array(img) for img in batch]
-        list_tables_page, list_layout_page, list_avatar_page = detect_layout(
-            img_list_np, model_doclayout, device
-        )
+        try:
+            img_list_np = [np.array(img) for img in batch]
+            list_tables_page, list_layout_page, list_avatar_page = detect_layout(
+                img_list_np, model_doclayout, device
+            )
 
-        image_avatars = []
-        for image, list_avatar in zip(batch, list_avatar_page):
-            for avatar in list_avatar:
-                x1, y1, x2, y2 = avatar
-                image_avatar = image.crop((x1, y1, x2, y2))
-                image_avatars.append(image_avatar)
+            image_avatars = []
+            for image, list_avatar in zip(batch, list_avatar_page):
+                for avatar in list_avatar:
+                    x1, y1, x2, y2 = avatar
+                    image_avatar = image.crop((x1, y1, x2, y2))
+                    image_avatars.append(image_avatar)
 
-        base64_avatars_batch = []
+            base64_avatars_batch = []
 
-        for idx, image in enumerate(image_avatars):
-            buffer = BytesIO()
-            image.save(buffer, format="PNG")
-            img_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
-            base64_avatars_batch.append(img_base64)
+            for idx, image in enumerate(image_avatars):
+                buffer = BytesIO()
+                image.save(buffer, format="PNG")
+                img_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+                base64_avatars_batch.append(img_base64)
 
-        text_pages = []
-        for page_num in range(len(batch)):
-            text_page = []
-            text_position = []
-            page = doc.load_page(page_num)
-            blocks = page.get_text("blocks", [])
-            
-            if not blocks:
-                text_pages.append(([], []))
-            else:
-                img = img_list_np[page_num].copy()
-                img_height, img_width = img.shape[:2]
+            text_pages = []
+            for page_num in range(len(batch)):
+                text_page = []
+                text_position = []
+                page = doc.load_page(page_num)
+                blocks = page.get_text("blocks", [])
+                
+                if not blocks:
+                    text_pages.append(([], []))
+                else:
+                    img = img_list_np[page_num].copy()
+                    img_height, img_width = img.shape[:2]
 
-                # Kích thước PDF gốc
-                pdf_width = page.rect.width
-                pdf_height = page.rect.height
-            
-                for idx, block in enumerate(blocks):
-                    x0, y0, x1, y1, text = block[0], block[1], block[2], block[3], block[4]
-                    text_page.append(text)
+                    # Kích thước PDF gốc
+                    pdf_width = page.rect.width
+                    pdf_height = page.rect.height
+                
+                    for idx, block in enumerate(blocks):
+                        x0, y0, x1, y1, text = block[0], block[1], block[2], block[3], block[4]
+                        text_page.append(text)
 
-                    # Chuyển đổi tọa độ theo tỷ lệ ảnh
-                    x0 = int(x0 * img_width / pdf_width)
-                    y0 = int(y0 * img_height / pdf_height)
-                    x1 = int(x1 * img_width / pdf_width)
-                    y1 = int(y1 * img_height / pdf_height)
+                        # Chuyển đổi tọa độ theo tỷ lệ ảnh
+                        x0 = int(x0 * img_width / pdf_width)
+                        y0 = int(y0 * img_height / pdf_height)
+                        x1 = int(x1 * img_width / pdf_width)
+                        y1 = int(y1 * img_height / pdf_height)
 
-                    text_position.append((x0, y0, x1, y1))
-                text_pages.append((text_page, text_position))
+                        text_position.append((x0, y0, x1, y1))
+                    text_pages.append((text_page, text_position))
 
-        batch_text = post_process_pdf_text(
-            text_pages, batch, list_tables_page, list_layout_page
-        )
+            batch_text = post_process_pdf_text(
+                text_pages, batch, list_tables_page, list_layout_page
+            )
+        except:
+            logging.error(f"❌ Xử lý lỗi batch {batch_id} của url_idx {url_idx}")
+            return [], []
 
         # batch_text = "\n".join(page_text for page_text in batch_text)
         # torch.cuda.empty_cache()
@@ -154,32 +160,82 @@ def process_pdf_text(pdf_path, batch_size, dpi=300, mode_use="cv", metadata=None
             channel = connection.channel()
             channel.queue_declare(queue=PAGE_QUEUE, durable=True)
 
-            last_page_process = int(batch_id * batch_size + len(batch_text))
+            # last_page_process = int(batch_id * batch_size + len(batch_text))
             progress = (len(batch_text) / total_page) * (1 / total_url)
             # print(f"progress: {progress}")
             total_progress += progress
 
+            if (batch_id + 1) == len(image_batches):
+                lst_url.append({
+                    "url": file_url,
+                    "status": "success",
+                    "msg": "OCR success"
+                })
+
             status = ""
-            if no_failed and url_idx == total_url:
-                status = "success"
-                total_progress = 1
+            if url_idx == total_url and (batch_id + 1) == len(image_batches):
+                if no_failed:
+                    status = "success"
+                    total_progress = 1
+                else:
+                    status = "failed"
             else:
                 status = "processing"
             
             for number, text in enumerate(batch_text):
                 page_number = int(batch_id * batch_size + number + 1)
-                page_message = {
-                    "transaction_id": transaction_id,
-                    "file_url": file_url,
-                    "url_idx": url_idx,
-                    "total_url": total_url,
-                    "status": status,
-                    "total_progress": total_progress,
-                    "page_number": page_number,
-                    "text": text,
-                    "callback_url": callback_url,
-                    "metadata": metadata
-                }
+                if status == "success":
+                    page_message = {
+                        "transaction_id": transaction_id,
+                        "file_url": file_url,
+                        "url_idx": url_idx,
+                        "total_url": total_url,
+                        "status": "success",
+                        "total_progress": total_progress,
+                        "page_number": page_number,
+                        "text": text,
+                        "message": "OCR success",
+                        "callback_url": callback_url,
+                        "status_last_msg": {
+                            "status": status,
+                            "progress": total_progress,
+                            "lst_url": lst_url
+                        },
+                        "metadata": metadata
+                    }
+                elif status == "failed":
+                    page_message = {
+                        "transaction_id": transaction_id,
+                        "file_url": file_url,
+                        "url_idx": url_idx,
+                        "total_url": total_url,
+                        "status": "success",
+                        "total_progress": total_progress,
+                        "page_number": page_number,
+                        "text": text,
+                        "message": "OCR success",
+                        "callback_url": callback_url,
+                        "status_last_msg": {
+                            "status": status,
+                            "progress": total_progress,
+                            "lst_url": lst_url
+                        },
+                        "metadata": metadata
+                    }
+                elif status == "processing":
+                    page_message = {
+                        "transaction_id": transaction_id,
+                        "file_url": file_url,
+                        "url_idx": url_idx,
+                        "total_url": total_url,
+                        "status": status,
+                        "total_progress": total_progress,
+                        "page_number": page_number,
+                        "text": text,
+                        "message": "OCR success",
+                        "callback_url": callback_url,
+                        "metadata": metadata
+                    }
                 channel.basic_publish(
                     exchange="",
                     routing_key=PAGE_QUEUE,

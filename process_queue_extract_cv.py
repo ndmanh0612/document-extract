@@ -75,11 +75,17 @@ def process_task(ch, method, properties, body):
             "transaction_id": transaction_id, 
             "file_url": file_url, 
             "status": "failed", 
-            "message": error_msg, 
+            "message": msg, 
             "result_extract": "",
             "metadata": metadata,
         }
         result_to_hook = send_to_webhook(callback_url, transaction_id, message_hook)
+        # Xóa đường dẫn file
+        if os.path.exists(file_path):
+            os.remove(file_path)
+            logging.info(f"✅ Deleted file: {file_path}")
+        else:
+            logging.info(f"❌ Not found path to delete: {file_path}")
         # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
@@ -110,11 +116,6 @@ def process_task(ch, method, properties, body):
         # ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
-    if not callback_url:
-        logging.error(f"⚠️ Missing callback_url for transaction {transaction_id}, skipping.")
-        # ch.basic_ack(delivery_tag=method.delivery_tag)
-        return
-
     logging.info(f"📤 Sending result_extract to webhook for transaction {transaction_id}")
 
     message_to_hook = {
@@ -125,7 +126,6 @@ def process_task(ch, method, properties, body):
         "result_extract": result_extract,
         "metadata": metadata,
     }
-
 
     max_retry = 3
     count_retry = 0

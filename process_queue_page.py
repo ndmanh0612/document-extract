@@ -46,32 +46,45 @@ def process_page(ch, method, properties, body):
     text = message["text"]
     callback_url = message["callback_url"]
     metadata = message["metadata"]
-    message = message.get("message", "")
+    status_last_msg = message.get("status_last_msg", {})
+    message = message["message"]
 
-    # if not callback_url:
-    #     logging.error(f"⚠️ Missing callback_url for transaction {transaction_id}, skipping.")
-    #     # ch.basic_ack(delivery_tag=method.delivery_tag)
-    #     return
 
-    logging.info(f"📤 Sending page {page_number} to webhook for transaction {transaction_id}")
+    logging.info(f"📤 Sending page {page_number} to webhook for url {file_url} transaction {transaction_id}")
 
-    if status == "failed":
-        message = message
-    elif status == "processing":
-        message = "Processing OCR"
-    elif status == "success":
-        message = "OCR completed successfully"
-    message_to_hook = {
-        "transaction_id": transaction_id, 
-        "file_url": file_url,
-        "url_idx": url_idx,
-        "total_url": total_url,
-        "status": status,
-        "progress": round(total_progress, 2),
-        "message": message,
-        "pages": {"page_number": page_number, "text": text},
-        "metadata": metadata
-    }
+    is_last_msg = False
+    if status_last_msg:
+        is_last_msg = True
+        message_to_hook = {
+            "transaction_id": transaction_id, 
+            "file_url": file_url,
+            "url_idx": url_idx,
+            "total_url": total_url,
+            "status": status,
+            "progress": round(total_progress, 2),
+            "is_last_msg": is_last_msg,
+            "message": "OCR completed",
+            "pages": {"page_number": page_number, "text": text},
+            "status_full_msg": {
+                "status": status_last_msg["status"],
+                "progress": round(status_last_msg["progress"],2),
+                "lst_url": status_last_msg["lst_url"]
+            },
+            "metadata": metadata
+        }
+    else:
+        message_to_hook = {
+            "transaction_id": transaction_id, 
+            "file_url": file_url,
+            "url_idx": url_idx,
+            "total_url": total_url,
+            "status": status,
+            "progress": round(total_progress, 2),
+            "is_last_msg": is_last_msg,
+            "message": "OCR processing",
+            "pages": {"page_number": page_number, "text": text},
+            "metadata": metadata
+        }
 
     # print(f"Callback_url: {callback_url}")
     # Gửi webhook và kiểm tra phản hồi
@@ -124,33 +137,6 @@ def process_page(ch, method, properties, body):
             connection.close()
             # ch.basic_ack(delivery_tag=method.delivery_tag)  # Xác nhận đã xử lý
             break
-
-        # elif result == "retry":
-        #     logging.warning(f"🔄 Temporary failure, pushing page {page_number} to DLQ.")
-
-        # Đẩy vào Dead Letter Queue (DLQ) để retry sau
-        # connection = get_rabbitmq_connection()
-        # channel = connection.channel()
-        # channel.queue_declare(queue=DLQ_OCR_QUEUE, durable=True)
-
-        # dlq_message = {
-        #     "transaction_id": transaction_id,
-        #     "file_url": file_url,
-        #     "page_number": page_number,
-        #     "text": text,
-        #     "callback_url": callback_url,
-        #     "metadata": metadata
-        # }
-
-        # channel.basic_publish(
-        #     exchange="",
-        #     routing_key=DLQ_OCR_QUEUE,
-        #     body=json.dumps(dlq_message),
-        #     properties=pika.BasicProperties(delivery_mode=2),
-        # )
-
-        # connection.close()
-        # ch.basic_ack(delivery_tag=method.delivery_tag)  # Xác nhận đã xử lý
 
 def start_page_consumer():
     """Khởi động consumer để gửi webhook từ PAGE_QUEUE"""

@@ -62,7 +62,7 @@ def find_personal_photos(data):
 
     return titles
 
-async def process_ocr(file_path, metadata, url_idx, total_url, total_progress, no_failed):
+async def process_ocr(file_path, metadata, url_idx, total_url, total_progress, no_failed, lst_url):
     """Xử lý OCR trên file và trả về danh sách các trang"""
 
     file_name = Path(file_path).name
@@ -76,7 +76,8 @@ async def process_ocr(file_path, metadata, url_idx, total_url, total_progress, n
         url_idx=url_idx,
         total_url=total_url,
         total_progress=total_progress,
-        no_failed=no_failed
+        no_failed=no_failed,
+        lst_url=lst_url
     )
 
     return text_pages, time_ocr, push_page_queue
@@ -94,26 +95,31 @@ async def extract_cv(file_path, json_field, use_model):
 
     list_key_dates, list_key_daterange = find_date_type(json_field)
 
-    file_name = Path(file_path).name
-    text_pages, time_ocr, base64_avatars, push_page_queue = await run_ocr(
-        str(file_path),
-        batch_size=8,
-        use_gpt=False, 
-        file_name=file_name,
-        mode_use="cv",
-        metadata=None,
-        url_idx=1,
-        total_url=1,
-        total_progress=0,
-        no_failed=True
-    )
+    try:
+        file_name = Path(file_path).name
+        text_pages, time_ocr, base64_avatars, push_page_queue = await run_ocr(
+            str(file_path),
+            batch_size=8,
+            use_gpt=False, 
+            file_name=file_name,
+            mode_use="cv",
+            metadata=None,
+            url_idx=1,
+            total_url=1,
+            total_progress=0,
+            no_failed=True,
+            lst_url=[],
+        )
 
-    text_string = ""
-    for page in text_pages:
-        text_string += page + "\n"
-    
-    if not text_string.strip():
-        logging.error(f"❌ Text OCR là chuỗi rỗng")
+        text_string = ""
+        for page in text_pages:
+            text_string += page + "\n"
+        
+        if not text_string.strip():
+            logging.error(f"❌ Text OCR là chuỗi rỗng")
+            return "", "", "", "", ""
+    except:
+        logging.error(f"❌ OCR lỗi")
         return "", "", "", "", ""
 
     json_type = []
