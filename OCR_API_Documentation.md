@@ -20,9 +20,9 @@ Hệ thống OCR xử lý tài liệu, Extract CV ảnh và PDF thông qua Rabbi
 **Request Body:**  
 ```json
 {
-    "file_url": "https://example.com/sample.pdf",
-    "transaction_id": "123456",
-    "callback_url": "https://webhook.site/your-callback-url",
+    "file_url": "https://example.com/sample.pdf", // link_url hoặc list link_url có thể download bằng requests.get
+    "transaction_id": "123456", // đánh dấu id
+    "callback_url": "https://webhook.site/your-callback-url", // link webhook để trả về dữ liệu
     "metadata": {}
 }
 ```
@@ -48,11 +48,11 @@ Hệ thống OCR xử lý tài liệu, Extract CV ảnh và PDF thông qua Rabbi
 **Request Body:**  
 ```json
 {
-    "file_url": "https://example.com/sample.pdf",
-    "transaction_id": "123456",
-    "callback_url": "https://webhook.site/your-callback-url",
+    "file_url": "https://example.com/sample.pdf", // link_url có thể download bằng requests.get
+    "transaction_id": "123456", // đánh dấu id
+    "callback_url": "https://webhook.site/your-callback-url", // link webhook để trả về dữ liệu
     "metadata": {
-        "use_model": "gemini", // optional, có thể bỏ qua
+        "use_model": "gemini", // optional, `gpt` hoặc `gemini`, mặc định là `gemini`
         "json_field": "Danh sách object các trường thông tin cần bóc"
     }
 }
@@ -69,7 +69,6 @@ Hệ thống OCR xử lý tài liệu, Extract CV ảnh và PDF thông qua Rabbi
 
 **Lưu ý:**  
 - Nếu `callback_url` không hợp lệ, API sẽ trả lỗi `400 Bad Request`.
-- `use_model`: có 2 option là `gemini` hoặc `gpt`, mặc định sử dụng `gemini`, nếu `gemini` lỗi thì gọi `gpt`.
 - Danh sách object các trường cần bóc tách định nghĩa theo template bên dưới.
 
 **Template danh sách các trường cần bóc tách:**
@@ -478,16 +477,20 @@ Hệ thống sử dụng 5 queue chính:
 
 **Xử lý lỗi:**  
 - Nếu **file không tải được**: Gửi webhook với status `"failed"` và message `"Failed to download file"`.
-- Nếu **file không đúng định dạng**: Gửi webhook với status `"failed"` và message `"Validation failed"`.
+- Nếu **file không đúng định dạng**: Gửi webhook với status `"failed"` và message `"Unsupported file format."` hoặc `"Invalid MIME type: {file_mime_type}"` hoặc `"File size exceeds the allowed limit of 500MB."`.
 - Nếu **OCR thất bại**: Gửi webhook với status `"failed"` và message `"OCR processing error"`.
 
 **Payload lỗi gửi webhook:**  
 ```json
 {
     "transaction_id": "123456",
-    "status": "failed",
-    "message": "Failed to download file",
-    "pages": []
+    "data": {
+        "transaction_id": "123456",
+        "file_url": "file_url",
+        "status": "failed",
+        "message": "Unsupported file format.",
+        "pages": {}
+    }
 }
 ```
 
@@ -503,10 +506,17 @@ Hệ thống sử dụng 5 queue chính:
 ```json
 {
     "transaction_id": "123456",
-    "status": "success",
-    "message": "OCR completed successfully",
-    "pages": {"page_number": 1, "text": "Nội dung trang 1"},
-    "metadata": {}
+    "data": {
+        "transaction_id": "123456",
+        "file_url": "file_url",
+        "status": "success",
+        "message": "OCR completed successfully",
+        "pages": {
+            "page_number": 1,
+            "text": "TOEIC là gì?\nTOEIC (Test of English for International Communication) là kỳ thi đánh giá năng lực tiếng Anh trong môi trường làm việc quốc tế.\nTOEIC gồm 2 kỹ năng chính: Listening & Reading (bài thi phổ biến nhất)."
+        },
+        "metadata": {}
+    }
 }
 ```
 
@@ -526,10 +536,16 @@ Hệ thống sử dụng 5 queue chính:
 ```json
 {
     "transaction_id": "123456",
-    "status": "success",
-    "message": "Extract CV completed successfully",
-    "result_extract": "Kết quả trích xuất thông tin",
-    "metadata": {}
+    "data": {
+        "transaction_id": "123456",
+        "file_url": "file_url",
+        "status": "success",
+        "message": "Extract CV completed successfully",
+        "result_extract": "Nội dung trích xuất thông tin",
+        "metadata": {
+            "json_field": "Danh sách các trường cần trích xuất"
+        }
+    }
 }
 ```
 

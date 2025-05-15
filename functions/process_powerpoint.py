@@ -22,7 +22,7 @@ def convert_ppt_to_pptx(ppt_path):
         return new_pptx_path if os.path.exists(new_pptx_path) else None
 
     except subprocess.CalledProcessError as e:
-        logging.error(f"Lỗi khi chuyển đổi {ppt_path}: {e}")
+        logging.error(f"❌ Lỗi khi chuyển đổi {ppt_path}: {e}")
         return None
 
 def extract_text_from_pptx(file_path):
@@ -41,7 +41,7 @@ def extract_text_from_pptx(file_path):
 
         return slides_text
     except Exception as e:
-        logging.error(f"Lỗi khi đọc file PPTX: {e}")
+        logging.error(f"❌ Lỗi khi đọc file PPTX: {e}")
         return None
 
 def parse_ppt_and_pptx(file_path):
@@ -50,7 +50,7 @@ def parse_ppt_and_pptx(file_path):
     if str(file_path).lower().endswith(".ppt"):
         pptx_path = convert_ppt_to_pptx(file_path)
         if not pptx_path:
-            logging.error(f"Không thể chuyển đổi {file_path} sang PPTX.")
+            logging.error(f"❌ Không thể chuyển đổi {file_path} sang .pptx!!!")
             return
     else:
         pptx_path = file_path  # Nếu đã là .pptx thì không cần convert
@@ -58,7 +58,7 @@ def parse_ppt_and_pptx(file_path):
     # Trích xuất văn bản
     raw_texts = extract_text_from_pptx(pptx_path)
     if not raw_texts:
-        logging.error(f"Không có nội dung trong file: {file_path}")
+        logging.error(f"❌ Không có nội dung trong file: {file_path}")
         return []
 
     return raw_texts

@@ -7,19 +7,59 @@ from io import BytesIO
 from doclayout_yolo import YOLOv10
 from pdf2image import convert_from_path
 from functions.process_layout import detect_layout, post_process_pdf_text
+import json
+import logging
+import pika
+from dotenv import load_dotenv
+
+# Load biến môi trường
+load_dotenv()
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 model_doclayout = YOLOv10(
     "functions/model/doclayout_yolo_docstructbench_imgsz1024.pt"
 ).to(device)
 
-def process_pdf_text(pdf_path, batch_size, dpi=300):
+# Cấu hình RabbitMQ
+RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
+RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
+RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "admin123")
+QUEUE_OCR = os.getenv("RABBITMQ_QUEUE_OCR", "ocr_queue")
+PAGE_QUEUE = os.getenv("RABBITMQ_PAGE_QUEUE", "page_queue")
+
+def get_rabbitmq_connection():
+    credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+    params = pika.ConnectionParameters(
+        host=RABBITMQ_HOST,
+        credentials=credentials,
+        port=5672,
+        connection_attempts=3,
+        retry_delay=5,
+        socket_timeout=10,
+        heartbeat=600,
+        blocked_connection_timeout=300
+    )
+    return pika.BlockingConnection(params)
+
+def process_pdf_text(pdf_path, batch_size, dpi=300, mode_use="cv", metadata=None, url_idx=0, total_url=0, total_progress=0, no_failed=True):
     """Trích xuất nội dung pdf text
 
     Parameters
     ----------
     pdf_path : str
         đường dẫn file pdf
+    mode_use : str (cv hoặc ocr)
+        nếu là ocr thì trả về queue theo batch
+    metadata : dict
+        các tham số để gửi về page_quere
+    url_idx : int
+        thứ tự url trong list url
+    total_url : int
+        tổng số url trong list
+    total_progress : float
+        phần trăm hoàn thành ocr hiện tại
+    no_failed : bool
+        có file nào trong list url ocr failed chưa
 
     Returns
     ----------
@@ -30,7 +70,7 @@ def process_pdf_text(pdf_path, batch_size, dpi=300):
     base64_avatars : List[base64]
         danh sách ảnh base64
     """
-    is_pdf_text = True
+    # is_pdf_text = True
 
     doc = fitz.open(pdf_path)
 
@@ -39,8 +79,15 @@ def process_pdf_text(pdf_path, batch_size, dpi=300):
 
     full_text = []
     base64_avatars = []
+    total_page = len(images)
 
-    for batch in image_batches:
+    if mode_use == "ocr":
+        transaction_id = metadata["transaction_id"]
+        file_url = metadata["file_url"]
+        callback_url = metadata["callback_url"]
+        metadata = metadata["metadata"]
+
+    for batch_id, batch in enumerate(image_batches):
         img_list_np = [np.array(img) for img in batch]
         list_tables_page, list_layout_page, list_avatar_page = detect_layout(
             img_list_np, model_doclayout, device
@@ -95,19 +142,62 @@ def process_pdf_text(pdf_path, batch_size, dpi=300):
             text_pages, batch, list_tables_page, list_layout_page
         )
 
-        batch_text = "\n".join(page_text for page_text in batch_text)
-        torch.cuda.empty_cache()
+        # batch_text = "\n".join(page_text for page_text in batch_text)
+        # torch.cuda.empty_cache()
 
-        full_text.extend(batch_text.strip())
+        full_text.extend(batch_text)
         base64_avatars.extend(base64_avatars_batch)
 
-    file_text = ""
-    for page_text in full_text[:batch_size]:
-        file_text += page_text
+        # Nếu là ocr thì bắn sang page_queue từng batch
+        if mode_use == "ocr":
+            connection = get_rabbitmq_connection()
+            channel = connection.channel()
+            channel.queue_declare(queue=PAGE_QUEUE, durable=True)
 
-    if len(file_text.split()) < 150:
-        is_pdf_text = False
+            last_page_process = int(batch_id * batch_size + len(batch_text))
+            progress = (len(batch_text) / total_page) * (1 / total_url)
+            # print(f"progress: {progress}")
+            total_progress += progress
 
-    return full_text, is_pdf_text, base64_avatars
+            status = ""
+            if no_failed and url_idx == total_url:
+                status = "success"
+                total_progress = 1
+            else:
+                status = "processing"
+            
+            for number, text in enumerate(batch_text):
+                page_number = int(batch_id * batch_size + number + 1)
+                page_message = {
+                    "transaction_id": transaction_id,
+                    "file_url": file_url,
+                    "url_idx": url_idx,
+                    "total_url": total_url,
+                    "status": status,
+                    "total_progress": total_progress,
+                    "page_number": page_number,
+                    "text": text,
+                    "callback_url": callback_url,
+                    "metadata": metadata
+                }
+                channel.basic_publish(
+                    exchange="",
+                    routing_key=PAGE_QUEUE,
+                    body=json.dumps(page_message),
+                    properties=pika.BasicProperties(delivery_mode=2),
+                )
+                logging.info(f"✅ Pushed page: {page_number}, transaction_id: {transaction_id} to PAGE_QUEUE")
+
+            connection.close()
+            # ch.basic_ack(delivery_tag=method.delivery_tag)
+
+    # file_text = ""
+    # for page_text in full_text[:batch_size]:
+    #     file_text += page_text
+
+    # if len(file_text.split()) < 150:
+    #     is_pdf_text = False
+
+    return full_text, base64_avatars
 
 
