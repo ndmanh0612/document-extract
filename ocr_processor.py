@@ -68,7 +68,7 @@ async def process_ocr(file_path, metadata, url_idx, total_url, total_progress, n
     file_name = Path(file_path).name
     text_pages, time_ocr, base64_avatars, push_page_queue = await run_ocr(
         str(file_path),
-        batch_size=4,
+        batch_size=8,
         use_gpt=True, 
         file_name=file_name,
         mode_use="ocr",
@@ -97,7 +97,7 @@ async def extract_cv(file_path, json_field, use_model):
     file_name = Path(file_path).name
     text_pages, time_ocr, base64_avatars, push_page_queue = await run_ocr(
         str(file_path),
-        batch_size=4,
+        batch_size=8,
         use_gpt=False, 
         file_name=file_name,
         mode_use="cv",
