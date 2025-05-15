@@ -459,7 +459,7 @@ PROMPT_EXTRACT_DYNAMIC_FIELD = """Bạn là một chuyên gia trong việc phân
     - Giữ nguyên chính tả và cách viết gốc từ văn bản OCR (trừ khi sai lỗi hiển nhiên như ký tự đặc biệt lỗi).
     - Với các trường thông tin là danh sách, BẮT BUỘC PHẢI trích xuất đầy đủ tất cả thông tin, không để thiếu thông tin nào.
     - Không được bỏ sót bất kỳ thông tin nào có trong đoạn văn OCR.
-    - Trường thời gian BẮT BUỘC trả về dưới dạng chuỗi ngày/tháng/năm, CHỈ bao gồm các số và dấu gạch chéo "/" ngăn cách, TUYỆT ĐỐI KHÔNG chứa dấu ".", "-", khoảng trắng, hoặc các từ như "ngày", "tháng", "năm".
+    - Trường thời gian BẮT BUỘC trả về dưới dạng chuỗi ngày/tháng/năm, CHỈ bao gồm các số và dấu gạch chéo "/" ngăn cách, TUYỆT ĐỐI KHÔNG chứa dấu ".", "-", khoảng trắng, hoặc các từ như "ngày", "tháng", "năm". (Ví dụ: tháng 4 2024 thì trả về 04/2024)
     - Trường thông tin dạng chuỗi sau khi trích xuất PHẢI được định dạng lại thành một câu văn hoàn chỉnh, liền mạch, không giữ nguyên các ký tự xuống dòng \n, tab \t, hay các ngắt dòng trình bày theo bố cục trong văn bản gốc (như trong CV). Mục tiêu là tạo ra một chuỗi có cấu trúc rõ ràng, dễ đọc và hợp lý về ngữ nghĩa.
     - Trường nào không có thông tin trong đoạn văn bản OCR thì để là rỗng "".
     - Trả về JSON đúng theo tiêu chuẩn RFC 8259 (JSON Interchange Format). Không sử dụng dấu nháy đơn, không có chú thích, không có dấu phẩy thừa. Tất cả khóa và chuỗi đều phải nằm trong dấu ngoặc kép (").
