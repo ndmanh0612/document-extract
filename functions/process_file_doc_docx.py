@@ -50,9 +50,14 @@ def parse_doc_and_docx(file_path):
         with open(file_path, "rb") as doc_file:
             logging.info(f"📂 Đọc file: {file_path}")
             result = mammoth.extract_raw_text(doc_file)
+        print(f"PROCESINGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG")
         text = result.value or ""
+        print(text)
     except Exception:
         logging.warning("Mammoth thất bại, thử đọc bằng python-docx...")
         text = extract_text_from_docx(file_path)
 
-    return chunk_text(text)
+    chunks = chunk_text(text)
+    if not chunks:
+        chunks = [text]
+    return chunks

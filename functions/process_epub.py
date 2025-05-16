@@ -15,7 +15,10 @@ def parse_epub(file_path):
                 soup = BeautifulSoup(item.content, 'html.parser')
                 text.append(soup.get_text())
         result = '\n'.join(text)
-        return chunk_text(result)
+        chunks = chunk_text(result)
+        if not chunks:
+            chunks = [result]
+        return chunks
     except:
         logging.error(f"❌ Xử lý lỗi file .epub")
         return []

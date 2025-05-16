@@ -59,7 +59,7 @@ def process_task(ch, method, properties, body):
             "file_url": file_url, 
             "status": "failed", 
             "message": error_msg, 
-            "result_extract": "",
+            "result_extract": {},
             "metadata": metadata,
         }
         result_to_hook = send_to_webhook(callback_url, transaction_id, message_hook)
@@ -76,7 +76,7 @@ def process_task(ch, method, properties, body):
             "file_url": file_url, 
             "status": "failed", 
             "message": msg, 
-            "result_extract": "",
+            "result_extract": {},
             "metadata": metadata,
         }
         result_to_hook = send_to_webhook(callback_url, transaction_id, message_hook)
@@ -109,7 +109,7 @@ def process_task(ch, method, properties, body):
             "file_url": file_url, 
             "status": "failed", 
             "message": error_msg, 
-            "result_extract": "",
+            "result_extract": {},
             "metadata": metadata,
         }
         result_to_hook = send_to_webhook(callback_url, transaction_id, message_hook)
@@ -121,7 +121,11 @@ def process_task(ch, method, properties, body):
     message_to_hook = {
         "transaction_id": transaction_id, 
         "file_url": file_url, 
-        "status": "success", 
+        "status": "success",
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "time_ocr": time_ocr,
+        "time_llm": time_llm,
         "message": "Extract CV completed successfully", 
         "result_extract": result_extract,
         "metadata": metadata,
