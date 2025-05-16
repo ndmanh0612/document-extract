@@ -11,6 +11,7 @@ import json
 import logging
 import pika
 from dotenv import load_dotenv
+import time
 
 # Load biến môi trường
 load_dotenv()
@@ -41,7 +42,7 @@ def get_rabbitmq_connection():
     )
     return pika.BlockingConnection(params)
 
-def process_pdf_text(pdf_path, batch_size, dpi=300, mode_use="cv", metadata=None, url_idx=1, total_url=1, total_progress=0, no_failed=True, lst_url=[]):
+def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None, url_idx=1, total_url=1, total_progress=0, no_failed=True, lst_url=[]):
     """Trích xuất nội dung pdf text
 
     Parameters
@@ -75,10 +76,13 @@ def process_pdf_text(pdf_path, batch_size, dpi=300, mode_use="cv", metadata=None
     # is_pdf_text = True
 
     doc = fitz.open(pdf_path)
-
-    images = convert_from_path(pdf_path, dpi=dpi)
+    s_time = time.time()
+    print(f"START CONVERT TO IMAGE FOR PDF TEXT")
+    images = convert_from_path(pdf_path, dpi=75, thread_count=min(8, os.cpu_count() // 2))
+    print(f"TIME CONVERT: {round(time.time() - s_time,2)}")
     image_batches = [images[i:i + batch_size] for i in range(0, len(images), batch_size)]
 
+    logging.info(f"START READ PDF TEXTTTTTT")
     full_text = []
     base64_avatars = []
     total_page = len(images)

@@ -32,9 +32,12 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata,
     base64_avatars = []
     push_page_queue = False
 
+    logging.info(f"============================== START RUN OCR =============================")
+
     # ======== XỬ LÝ FILE PDF ==========
     if file_name.endswith(".pdf"):
         is_pdf_text = valid_pdf(file_path)
+        logging.info(f"VALID PDF DONEEEEEEEEEEEEEEEEEEE, PDF_TEXT: {is_pdf_text}")
         if is_pdf_text:
             full_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size, mode_use=mode_use, metadata=metadata, url_idx=url_idx, total_url=total_url, total_progress=total_progress, no_failed=no_failed, lst_url=lst_url)
         else:
@@ -42,6 +45,7 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata,
             if docs is None:
                 logging.error("❌ Lỗi Doctr đọc file pdf")
                 return [], 0, [], False
+            logging.info(f"DONE CONVERT TO IMAGE NUMPY AND START OCR PDF SCAN")
             images = [Image.fromarray(doc) for doc in docs]
             full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata=metadata, url_idx=url_idx, total_url=total_url, total_progress=total_progress, no_failed=no_failed, lst_url=lst_url)
             if len(images) != len(full_text):
