@@ -12,7 +12,10 @@ def parse_odt(file_path):
         for element in doc.getElementsByType(P):
             text.append(str(element.firstChild) if element.firstChild else "")
         extracted_text = '\n'.join(text)
-        return chunk_text(extracted_text)
+        chunks = chunk_text(extracted_text)
+        if not chunks:
+            chunks = [extracted_text]
+        return chunks
     except:
         logging.error(f"❌ Xử lý lỗi file .odt")
         return []

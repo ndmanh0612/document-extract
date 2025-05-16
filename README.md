@@ -30,6 +30,7 @@ pip install -r requirements_2.txt
 To ensure necessary permissions and execute the script, use these commands:
 
 export OPENAI_API_KEY=...
+
 export GEMINI_APIKEY=...
 
 ```sh

@@ -233,9 +233,11 @@ def chunk_text(
         return [text]
     if is_clean_text:
         text = clean_text(text)
+        # print(f"TEXT: {text}")
 
     chunks, headings = extract_headings_and_chunks(text, max_words, overlap_sentences)
     final_chunks = merge_chunks(chunks, max_words, headings=headings)
+    # print(f"FINAL_CHUNKS: {final_chunks}")
 
     lst_chunk_final = []
     for merged_heading_list, chunk_group in final_chunks:

@@ -181,11 +181,6 @@ def process_task(ch, method, properties, body):
         pages, time_ocr, push_page_queue = asyncio.get_event_loop().run_until_complete(process_ocr(file_path, metadata_to_hook, url_idx, total_url, total_progress, no_failed, lst_url))
         logging.info(f"🔍 Time_ocr: {time_ocr}")
 
-        # print(f"Trước: {total_progress}")
-        total_progress += (1 / total_url)
-        # print(f"Sau: {total_progress}")
-        # total_progress = min(total_progress, round((url_idx / total_url), 2))
-
         # Xóa đường dẫn file
         if os.path.exists(file_path):
             os.remove(file_path)
@@ -246,6 +241,11 @@ def process_task(ch, method, properties, body):
             )
             logging.info(f"✅ Pushed transaction_id: {transaction_id} to PAGE_QUEUE")
             continue
+
+        # print(f"Trước: {total_progress}")
+        total_progress += (1 / total_url)
+        # print(f"Sau: {total_progress}")
+        # total_progress = min(total_progress, round((url_idx / total_url), 2))
 
         if not push_page_queue:
             connection = get_rabbitmq_connection()
