@@ -1,0 +1,157 @@
+import pika
+import json
+import logging
+import os
+import time
+from multiprocessing import Process
+from utils import send_to_webhook
+from dotenv import load_dotenv
+from functions.call_gpt import call_llm
+
+# Load biến môi trường
+load_dotenv()
+RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
+RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
+RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "admin123")
+LLM_CV_QUEUE = os.getenv("RABBITMQ_LLM_CV_QUEUE", "llm_cv_queue")
+DLQ_CV_QUEUE = os.getenv("RABBITMQ_DLQ_CV_QUEUE", "dlq_cv_queue")
+
+# Cấu hình logging
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+
+def get_rabbitmq_connection():
+    credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
+
+    params = pika.ConnectionParameters(
+        host=RABBITMQ_HOST,
+        credentials=credentials,
+        port=5672,
+        connection_attempts=3,
+        retry_delay=5,
+        socket_timeout=10,
+        heartbeat=600,
+        blocked_connection_timeout=300
+    )
+    return pika.BlockingConnection(params)
+
+def process_llm_cv(ch, method, properties, body, worker_id):
+    ch.basic_ack(delivery_tag=method.delivery_tag)
+    """Gửi nội dung trích xuất từng file qua webhook và xử lý retry nếu thất bại"""
+    message = json.loads(body)
+    transaction_id = message["transaction_id"]
+    file_url = message["file_url"]
+    callback_url = message["callback_url"]
+    status = message["status"]
+    result_ocr = message["result_ocr"]
+    result_extract = message['result_extract']
+    metadata = message["metadata"]
+    message = message["message"]
+
+    tokens_in = 0
+    tokens_out = 0
+    time_llm = 0
+    time_ocr = metadata.get("time_ocr", 0)
+    use_model = ""
+
+    logging.info(f"🔄 [Consumer {worker_id}] Received transaction_id={transaction_id}, file_url={file_url}")
+
+    
+    if status == "success":
+        json_field = metadata["json_field"]
+        base64_avatars = metadata.get("base64_avatars", [])
+        use_model = metadata.get("use_model", "gemini")
+        result_extract, tokens_in, tokens_out, time_llm, use_model = call_llm(result_ocr, json_field, base64_avatars, use_model)
+
+        if not result_extract:
+            logging.error(f"❌ [Consumer {worker_id}] Empty result from LLM for transaction_id={transaction_id}")
+            status = "failed"
+            message = "Empty result from LLM"
+    
+    logging.info(f"📤 Sending transaction {transaction_id} to webhook for url {file_url}")
+
+    message_to_hook = {
+        "transaction_id": transaction_id, 
+        "file_url": file_url,
+        "status": status,
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "time_ocr": time_ocr,
+        "time_llm": time_llm,
+        "use_model": use_model,
+        "message": message,
+        "result_extract": result_extract,
+        "metadata": metadata
+    }
+
+    # Gửi webhook và kiểm tra phản hồi
+    max_retry = 3
+    count_retry = 0
+    while True:
+        result = send_to_webhook(
+            callback_url,
+            transaction_id,
+            message_to_hook
+        )
+        count_retry += 1
+        if result == "success":
+            logging.info(f"✅ [Consumer {worker_id}] Webhook success for transaction_id={transaction_id}")
+            break
+
+        elif result == "permanent_fail":
+            logging.error(f"❌ [Consumer {worker_id}] Permanent webhook fail for transaction_id={transaction_id}")
+            break
+
+        elif result == "retry":
+            logging.warning(f"🔁 [Consumer {worker_id}] Webhook retry {count_retry} for transaction_id={transaction_id}")
+            time.sleep(3)
+
+        if count_retry >= max_retry:
+            logging.warning(f"🚨 [Consumer {worker_id}] Max retry reached, pushing to DLQ for transaction_id={transaction_id}")
+            # Đẩy vào Dead Letter Queue (DLQ) để retry sau
+            connection = get_rabbitmq_connection()
+            channel = connection.channel()
+            channel.queue_declare(queue=DLQ_CV_QUEUE, durable=True)
+
+            dlq_message = {
+                "transaction_id": transaction_id,
+                "file_url": file_url,
+                "result_extract": result_extract,
+                "callback_url": callback_url,
+                "metadata": metadata
+            }
+
+            channel.basic_publish(
+                exchange="",
+                routing_key=DLQ_CV_QUEUE,
+                body=json.dumps(dlq_message),
+                properties=pika.BasicProperties(delivery_mode=2),
+            )
+
+            connection.close()
+            break
+
+def start_consumer(worker_id):
+    """Khởi động một consumer để gửi webhook từ LLM_CV_QUEUE"""
+    connection = get_rabbitmq_connection()
+    channel = connection.channel()
+    channel.queue_declare(queue=LLM_CV_QUEUE, durable=True)
+    channel.basic_qos(prefetch_count=1)
+
+    def wrapped_callback(ch, method, properties, body):
+        process_llm_cv(ch, method, properties, body, worker_id)
+
+    channel.basic_consume(queue=LLM_CV_QUEUE, on_message_callback=wrapped_callback)
+    logging.info(f"🚀 [Consumer {worker_id}] Waiting for messages...")
+    channel.start_consuming()
+
+if __name__ == "__main__":
+    NUM_CONSUMERS = 4
+    processes = []
+
+    for i in range(NUM_CONSUMERS):
+        p = Process(target=start_consumer, args=(i + 1,))
+        p.start()
+        processes.append(p)
+
+    for p in processes:
+        p.join()

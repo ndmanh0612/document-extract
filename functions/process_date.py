@@ -1,3 +1,5 @@
+import logging
+
 def find_date_type(data):
     title_dates = []
     title_daterange = []
@@ -27,8 +29,15 @@ def parse_date(date_str):
     if not date_str:
         return date_str
     if any(char.isdigit() or char == '/' for char in date_str):
-        try: 
-            parts = date_str.strip().split("/")
+        try:
+            if "/" in date_str:
+                parts = date_str.strip().split("/")
+            elif "." in date_str:
+                parts = date_str.strip().split(".")
+            elif "-" in date_str:
+                parts = date_str.strip().split("-")
+            else:
+                parts = date_str.strip().split()
             if len(parts) == 1:
                 # Chỉ có năm
                 return f"01/01/{parts[0]}"
@@ -41,8 +50,8 @@ def parse_date(date_str):
             else:
                 return ""
         except Exception as e:
-            print(f"Lỗi parse thời gian!!")
-            raise e
+            logging.error(f"❌ Lỗi parse thời gian!!")
+            return ""
     if all(word.isalpha() for word in date_str.strip().split()):
         return ""
 

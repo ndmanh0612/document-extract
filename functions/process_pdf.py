@@ -42,7 +42,7 @@ def get_rabbitmq_connection():
     )
     return pika.BlockingConnection(params)
 
-def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None, url_idx=1, total_url=1, total_progress=0, no_failed=True, lst_url=[]):
+def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None):
     """Trích xuất nội dung pdf text
 
     Parameters
@@ -91,6 +91,11 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
         transaction_id = metadata["transaction_id"]
         file_url = metadata["file_url"]
         callback_url = metadata["callback_url"]
+        url_idx = metadata["url_idx"]
+        total_url = metadata["total_url"]
+        total_progress = metadata["total_progress"]
+        no_failed = metadata["no_failed"]
+        lst_url = metadata["lst_url"]
         metadata = metadata["metadata"]
 
     for batch_id, batch in enumerate(image_batches):
@@ -164,9 +169,7 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
             channel = connection.channel()
             channel.queue_declare(queue=PAGE_QUEUE, durable=True)
 
-            # last_page_process = int(batch_id * batch_size + len(batch_text))
             progress = (len(batch_text) / total_page) * (1 / total_url)
-            # print(f"progress: {progress}")
             total_progress += progress
 
             if (batch_id + 1) == len(image_batches):
@@ -188,57 +191,25 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
             
             for number, text in enumerate(batch_text):
                 page_number = int(batch_id * batch_size + number + 1)
-                if status == "success":
-                    page_message = {
-                        "transaction_id": transaction_id,
-                        "file_url": file_url,
-                        "url_idx": url_idx,
-                        "total_url": total_url,
-                        "status": "success",
-                        "total_progress": total_progress,
-                        "page_number": page_number,
-                        "text": text,
-                        "message": "OCR success",
-                        "callback_url": callback_url,
-                        "status_last_msg": {
-                            "status": status,
-                            "progress": total_progress,
-                            "lst_url": lst_url
-                        },
-                        "metadata": metadata
-                    }
-                elif status == "failed":
-                    page_message = {
-                        "transaction_id": transaction_id,
-                        "file_url": file_url,
-                        "url_idx": url_idx,
-                        "total_url": total_url,
-                        "status": "success",
-                        "total_progress": total_progress,
-                        "page_number": page_number,
-                        "text": text,
-                        "message": "OCR success",
-                        "callback_url": callback_url,
-                        "status_last_msg": {
-                            "status": status,
-                            "progress": total_progress,
-                            "lst_url": lst_url
-                        },
-                        "metadata": metadata
-                    }
-                elif status == "processing":
-                    page_message = {
-                        "transaction_id": transaction_id,
-                        "file_url": file_url,
-                        "url_idx": url_idx,
-                        "total_url": total_url,
+                page_message = {
+                    "transaction_id": transaction_id,
+                    "file_url": file_url,
+                    "url_idx": url_idx,
+                    "total_url": total_url,
+                    "status": status,
+                    "total_progress": total_progress,
+                    "page_number": page_number,
+                    "text": text,
+                    "message": "OCR success",
+                    "callback_url": callback_url,
+                    "metadata": metadata
+                }
+                if status in ["success", "failed"]:
+                    page_message["status"] = "success"
+                    page_message["status_last_msg"] = {
                         "status": status,
-                        "total_progress": total_progress,
-                        "page_number": page_number,
-                        "text": text,
-                        "message": "OCR success",
-                        "callback_url": callback_url,
-                        "metadata": metadata
+                        "progress": total_progress,
+                        "lst_url": lst_url
                     }
                 channel.basic_publish(
                     exchange="",
@@ -249,14 +220,6 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
                 logging.info(f"✅ Pushed page: {page_number}, transaction_id: {transaction_id} to PAGE_QUEUE")
 
             connection.close()
-            # ch.basic_ack(delivery_tag=method.delivery_tag)
-
-    # file_text = ""
-    # for page_text in full_text[:batch_size]:
-    #     file_text += page_text
-
-    # if len(file_text.split()) < 150:
-    #     is_pdf_text = False
 
     return full_text, base64_avatars
 
