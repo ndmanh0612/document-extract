@@ -4,7 +4,7 @@ from functions.process_file_doc_docx import parse_doc_and_docx
 from functions.process_epub import parse_epub
 from functions.process_excel import parse_excel
 from functions.process_odt import parse_odt
-from functions.process_powerpoint import parse_ppt_and_pptx
+from functions.process_powerpoint import parse_ppt_and_pptx, llm_read_pptx
 from functions.process_pdf import process_pdf_text
 from functions.process_image import infer_ocr
 import time
@@ -26,7 +26,7 @@ def valid_pdf(file_path):
     return True
 
 
-async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata, url_idx, total_url, total_progress, no_failed, lst_url):
+async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata):
     s_time = time.time()
     full_text = []
     base64_avatars = []
@@ -37,17 +37,17 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata,
     # ======== XỬ LÝ FILE PDF ==========
     if file_name.endswith(".pdf"):
         is_pdf_text = valid_pdf(file_path)
-        logging.info(f"VALID PDF DONEEEEEEEEEEEEEEEEEEE, PDF_TEXT: {is_pdf_text}")
+        logging.info(f"✅ VALID PDF DONE, PDF_TEXT: {is_pdf_text}")
         if is_pdf_text:
-            full_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size, mode_use=mode_use, metadata=metadata, url_idx=url_idx, total_url=total_url, total_progress=total_progress, no_failed=no_failed, lst_url=lst_url)
+            full_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size, mode_use=mode_use, metadata=metadata)
         else:
             docs = DocumentFile.from_pdf(file_path)
             if docs is None:
                 logging.error("❌ Lỗi Doctr đọc file pdf")
                 return [], 0, [], False
-            logging.info(f"DONE CONVERT TO IMAGE NUMPY AND START OCR PDF SCAN")
+            logging.info(f"✅ DONE CONVERT TO IMAGE NUMPY AND START OCR PDF SCAN")
             images = [Image.fromarray(doc) for doc in docs]
-            full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata=metadata, url_idx=url_idx, total_url=total_url, total_progress=total_progress, no_failed=no_failed, lst_url=lst_url)
+            full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata=metadata)
             if len(images) != len(full_text):
                 logging.error(f"❌ Danh sách trang text và danh sách ảnh không bằng nhau")
                 return [], 0, [], False
@@ -60,7 +60,7 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata,
             logging.error("❌ Lỗi Doctr đọc file ảnh")
             return [], 0, [], False
         images = [Image.fromarray(doc[0])]
-        full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata=metadata, url_idx=url_idx, total_url=total_url, total_progress=total_progress, no_failed=no_failed, lst_url=lst_url)
+        full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata=metadata)
         if len(images) != len(full_text):
             logging.error(f"❌ Danh sách trang text và danh sách ảnh không bằng nhau")
             return [], 0, [], False
@@ -76,7 +76,7 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata,
 
     # ======== XỬ LÝ FILE POWERPOINT ==========
     elif file_name.endswith(("ppt", "pptx")):
-        full_text = parse_ppt_and_pptx(file_path)
+        full_text, push_page_queue = llm_read_pptx(file_path, metadata)
 
     # ======== XỬ LÝ FILE EPUB ==========
     elif file_name.endswith("epub"):

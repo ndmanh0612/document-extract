@@ -55,7 +55,7 @@ def get_rabbitmq_connection():
     return pika.BlockingConnection(params)
     
 
-def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None, url_idx=0, total_url=0, total_progress=0, no_failed=True, lst_url=[]):
+def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None):
     """OCR xử lý danh sách ảnh
 
     Parameters
@@ -96,6 +96,11 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None, ur
         transaction_id = metadata["transaction_id"]
         file_url = metadata["file_url"]
         callback_url = metadata["callback_url"]
+        url_idx = metadata["url_idx"]
+        total_url = metadata["total_url"]
+        total_progress = metadata["total_progress"]
+        no_failed = metadata["no_failed"]
+        lst_url = metadata["lst_url"]
         metadata = metadata["metadata"]
 
     for batch_id, batch in enumerate(image_batches):
@@ -289,9 +294,7 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None, ur
                 channel = connection.channel()
                 channel.queue_declare(queue=PAGE_QUEUE, durable=True)
 
-                # last_page_process = int(batch_id * batch_size + len(full_text_batch))
                 progress = (len(full_text_batch) / total_page) * (1 / total_url)
-                # print(f"progress: {progress}")
                 total_progress += progress
 
                 if (batch_id + 1) == len(image_batches):
@@ -313,57 +316,25 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None, ur
 
                 for number, text in enumerate(full_text_batch):
                     page_number = int(batch_id * batch_size + number + 1)
-                    if status == "success":
-                        page_message = {
-                            "transaction_id": transaction_id,
-                            "file_url": file_url,
-                            "url_idx": url_idx,
-                            "total_url": total_url,
-                            "status": "success",
-                            "total_progress": total_progress,
-                            "page_number": page_number,
-                            "text": text,
-                            "message": "OCR success",
-                            "callback_url": callback_url,
-                            "status_last_msg": {
-                                "status": status,
-                                "progress": total_progress,
-                                "lst_url": lst_url
-                            },
-                            "metadata": metadata
-                        }
-                    elif status == "failed":
-                        page_message = {
-                            "transaction_id": transaction_id,
-                            "file_url": file_url,
-                            "url_idx": url_idx,
-                            "total_url": total_url,
-                            "status": "success",
-                            "total_progress": total_progress,
-                            "page_number": page_number,
-                            "text": text,
-                            "message": "OCR success",
-                            "callback_url": callback_url,
-                            "status_last_msg": {
-                                "status": status,
-                                "progress": total_progress,
-                                "lst_url": lst_url
-                            },
-                            "metadata": metadata
-                        }
-                    elif status == "processing":
-                        page_message = {
-                            "transaction_id": transaction_id,
-                            "file_url": file_url,
-                            "url_idx": url_idx,
-                            "total_url": total_url,
+                    page_message = {
+                        "transaction_id": transaction_id,
+                        "file_url": file_url,
+                        "url_idx": url_idx,
+                        "total_url": total_url,
+                        "status": status,
+                        "total_progress": total_progress,
+                        "page_number": page_number,
+                        "text": text,
+                        "message": "OCR success",
+                        "callback_url": callback_url,
+                        "metadata": metadata
+                    }
+                    if status in ["success", "failed"]:
+                        page_message["status"] = "success"
+                        page_message["status_last_msg"] = {
                             "status": status,
-                            "total_progress": total_progress,
-                            "page_number": page_number,
-                            "text": text,
-                            "message": "OCR success",
-                            "callback_url": callback_url,
-                            "metadata": metadata
+                            "progress": total_progress,
+                            "lst_url": lst_url
                         }
                     channel.basic_publish(
                         exchange="",
@@ -374,7 +345,6 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None, ur
                     logging.info(f"✅ Pushed page: {page_number}, transaction_id: {transaction_id} to PAGE_QUEUE")
 
                 connection.close()
-                # ch.basic_ack(delivery_tag=method.delivery_tag)
         
         torch.cuda.empty_cache()
 

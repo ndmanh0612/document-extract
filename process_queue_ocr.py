@@ -37,17 +37,18 @@ def get_rabbitmq_connection():
     
 
 def process_task(ch, method, properties, body):
-    """Xử lý OCR và gửi từng trang vào PAGE_QUEUE hoặc webhook nếu lỗi"""
+    """Xử lý OCR và gửi từng trang vào PAGE_QUEUE"""
     ch.basic_ack(delivery_tag=method.delivery_tag)
     message = json.loads(body)
     lst_file_url = message["file_url"]
     transaction_id = message["transaction_id"]
     callback_url = message["callback_url"]  # URL webhook
     metadata = message.get("metadata", {})
-    total_url = len(lst_file_url)
-    total_progress = 0
+    total_url = len(lst_file_url) # Tổng số url được upload
+    total_progress = 0 # Phần trăm tiến độ hoàn thành OCR (0 --> 1)
     no_failed = True # Check xem có file nào ocr fail không
     lst_url = [] # Thông tin ocr của từng url
+
     for url_idx, file_url in enumerate(lst_file_url):
         logging.info(f"📂 Processing file: {file_url}")
         url_idx = int(url_idx + 1)
@@ -66,38 +67,24 @@ def process_task(ch, method, properties, body):
             connection = get_rabbitmq_connection()
             channel = connection.channel()
             channel.queue_declare(queue=PAGE_QUEUE, durable=True)
+            page_message = {
+                "transaction_id": transaction_id,
+                "file_url": file_url,
+                "url_idx": url_idx,
+                "total_url": total_url,
+                "status": "failed",
+                "total_progress": total_progress,
+                "page_number": 0,
+                "text": "",
+                "message": error_msg,
+                "callback_url": callback_url,
+                "metadata": metadata
+            }
             if url_idx == total_url:
-                page_message = {
-                    "transaction_id": transaction_id,
-                    "file_url": file_url,
-                    "url_idx": url_idx,
-                    "total_url": total_url,
+                page_message["status_last_msg"] = {
                     "status": "failed",
-                    "total_progress": total_progress,
-                    "page_number": 0,
-                    "text": "",
-                    "message": error_msg,
-                    "callback_url": callback_url,
-                    "status_last_msg": {
-                        "status": "failed",
-                        "progress": total_progress,
-                        "lst_url": lst_url
-                    },
-                    "metadata": metadata
-                }
-            else:
-                page_message = {
-                    "transaction_id": transaction_id,
-                    "file_url": file_url,
-                    "url_idx": url_idx,
-                    "total_url": total_url,
-                    "status": "failed",
-                    "total_progress": total_progress,
-                    "page_number": 0,
-                    "text": "",
-                    "message": error_msg,
-                    "callback_url": callback_url,
-                    "metadata": metadata
+                    "progress": total_progress,
+                    "lst_url": lst_url
                 }
             channel.basic_publish(
                 exchange="",
@@ -106,6 +93,7 @@ def process_task(ch, method, properties, body):
                 properties=pika.BasicProperties(delivery_mode=2),
             )
             logging.info(f"✅ Pushed transaction_id: {transaction_id} to PAGE_QUEUE")
+            connection.close()
             continue
 
         logging.info(f"✅ Done download file: {file_url}")
@@ -122,38 +110,24 @@ def process_task(ch, method, properties, body):
             connection = get_rabbitmq_connection()
             channel = connection.channel()
             channel.queue_declare(queue=PAGE_QUEUE, durable=True)
+            page_message = {
+                "transaction_id": transaction_id,
+                "file_url": file_url,
+                "url_idx": url_idx,
+                "total_url": total_url,
+                "status": "failed",
+                "total_progress": total_progress,
+                "page_number": 0,
+                "text": "",
+                "message": error_msg,
+                "callback_url": callback_url,
+                "metadata": metadata
+            }
             if url_idx == total_url:
-                page_message = {
-                    "transaction_id": transaction_id,
-                    "file_url": file_url,
-                    "url_idx": url_idx,
-                    "total_url": total_url,
+                page_message["status_last_msg"] = {
                     "status": "failed",
-                    "total_progress": total_progress,
-                    "page_number": 0,
-                    "text": "",
-                    "message": error_msg,
-                    "callback_url": callback_url,
-                    "status_last_msg": {
-                        "status": "failed",
-                        "progress": total_progress,
-                        "lst_url": lst_url
-                    },
-                    "metadata": metadata
-                }
-            else:
-                page_message = {
-                    "transaction_id": transaction_id,
-                    "file_url": file_url,
-                    "url_idx": url_idx,
-                    "total_url": total_url,
-                    "status": "failed",
-                    "total_progress": total_progress,
-                    "page_number": 0,
-                    "text": "",
-                    "message": error_msg,
-                    "callback_url": callback_url,
-                    "metadata": metadata
+                    "progress": total_progress,
+                    "lst_url": lst_url
                 }
             channel.basic_publish(
                 exchange="",
@@ -168,6 +142,7 @@ def process_task(ch, method, properties, body):
             else:
                 logging.info(f"❌ Not found path to delete: {file_path}")
             logging.info(f"✅ Pushed transaction_id: {transaction_id} to PAGE_QUEUE")
+            connection.close()
             continue
 
         # 3. Xử lý OCR & Gửi vào PAGE_QUEUE
@@ -176,9 +151,14 @@ def process_task(ch, method, properties, body):
             "transaction_id": transaction_id,
             "file_url": file_url,
             "callback_url": callback_url,
+            "url_idx": url_idx,
+            "total_url": total_url,
+            "total_progress": total_progress,
+            "no_failed": no_failed,
+            "lst_url": lst_url,
             "metadata": metadata
         }
-        pages, time_ocr, push_page_queue = asyncio.get_event_loop().run_until_complete(process_ocr(file_path, metadata_to_hook, url_idx, total_url, total_progress, no_failed, lst_url))
+        pages, time_ocr, push_page_queue = asyncio.get_event_loop().run_until_complete(process_ocr(file_path, metadata_to_hook))
         logging.info(f"🔍 Time_ocr: {time_ocr}")
 
         # Xóa đường dẫn file
@@ -200,38 +180,24 @@ def process_task(ch, method, properties, body):
             connection = get_rabbitmq_connection()
             channel = connection.channel()
             channel.queue_declare(queue=PAGE_QUEUE, durable=True)
+            page_message = {
+                "transaction_id": transaction_id,
+                "file_url": file_url,
+                "url_idx": url_idx,
+                "total_url": total_url,
+                "status": "failed",
+                "total_progress": total_progress,
+                "page_number": 0,
+                "text": "",
+                "message": error_msg,
+                "callback_url": callback_url,
+                "metadata": metadata
+            }
             if url_idx == total_url:
-                page_message = {
-                    "transaction_id": transaction_id,
-                    "file_url": file_url,
-                    "url_idx": url_idx,
-                    "total_url": total_url,
+                page_message["status_last_msg"] = {
                     "status": "failed",
-                    "total_progress": total_progress,
-                    "page_number": 0,
-                    "text": "",
-                    "message": error_msg,
-                    "callback_url": callback_url,
-                    "status_last_msg": {
-                        "status": "failed",
-                        "progress": total_progress,
-                        "lst_url": lst_url
-                    },
-                    "metadata": metadata
-                }
-            else:
-                page_message = {
-                    "transaction_id": transaction_id,
-                    "file_url": file_url,
-                    "url_idx": url_idx,
-                    "total_url": total_url,
-                    "status": "failed",
-                    "total_progress": total_progress,
-                    "page_number": 0,
-                    "text": "",
-                    "message": error_msg,
-                    "callback_url": callback_url,
-                    "metadata": metadata
+                    "progress": total_progress,
+                    "lst_url": lst_url
                 }
             channel.basic_publish(
                 exchange="",
@@ -240,12 +206,11 @@ def process_task(ch, method, properties, body):
                 properties=pika.BasicProperties(delivery_mode=2),
             )
             logging.info(f"✅ Pushed transaction_id: {transaction_id} to PAGE_QUEUE")
+            connection.close()
             continue
 
-        # print(f"Trước: {total_progress}")
+        # Cập nhật tiến độ OCR list url
         total_progress += (1 / total_url)
-        # print(f"Sau: {total_progress}")
-        # total_progress = min(total_progress, round((url_idx / total_url), 2))
 
         if not push_page_queue:
             connection = get_rabbitmq_connection()
@@ -269,57 +234,25 @@ def process_task(ch, method, properties, body):
                 status = "processing"
             for number, text in enumerate(pages):
                 page_number = int(number + 1)
-                if status == "success":
-                    page_message = {
-                        "transaction_id": transaction_id,
-                        "file_url": file_url,
-                        "url_idx": url_idx,
-                        "total_url": total_url,
-                        "status": "success",
-                        "total_progress": total_progress,
-                        "page_number": page_number,
-                        "text": text,
-                        "message": "OCR success",
-                        "callback_url": callback_url,
-                        "status_last_msg": {
-                            "status": status,
-                            "progress": total_progress,
-                            "lst_url": lst_url
-                        },
-                        "metadata": metadata
-                    }
-                elif status == "failed":
-                    page_message = {
-                        "transaction_id": transaction_id,
-                        "file_url": file_url,
-                        "url_idx": url_idx,
-                        "total_url": total_url,
-                        "status": "success",
-                        "total_progress": total_progress,
-                        "page_number": page_number,
-                        "text": text,
-                        "message": "OCR success",
-                        "callback_url": callback_url,
-                        "status_last_msg": {
-                            "status": status,
-                            "progress": total_progress,
-                            "lst_url": lst_url
-                        },
-                        "metadata": metadata
-                    }
-                elif status == "processing":
-                    page_message = {
-                        "transaction_id": transaction_id,
-                        "file_url": file_url,
-                        "url_idx": url_idx,
-                        "total_url": total_url,
+                page_message = {
+                    "transaction_id": transaction_id,
+                    "file_url": file_url,
+                    "url_idx": url_idx,
+                    "total_url": total_url,
+                    "status": status,
+                    "total_progress": total_progress,
+                    "page_number": page_number,
+                    "text": text,
+                    "message": "OCR success",
+                    "callback_url": callback_url,
+                    "metadata": metadata
+                }
+                if status in ["success", "failed"]:
+                    page_message["status"] = "success"
+                    page_message["status_last_msg"] = {
                         "status": status,
-                        "total_progress": total_progress,
-                        "page_number": page_number,
-                        "text": text,
-                        "message": "OCR success",
-                        "callback_url": callback_url,
-                        "metadata": metadata
+                        "progress": total_progress,
+                        "lst_url": lst_url
                     }
                 channel.basic_publish(
                     exchange="",
@@ -330,7 +263,6 @@ def process_task(ch, method, properties, body):
                 logging.info(f"✅ Pushed page: {page_number}, transaction_id: {transaction_id} to PAGE_QUEUE")
 
             connection.close()
-        # ch.basic_ack(delivery_tag=method.delivery_tag)
 
 def start_consumer():
     """Khởi động consumer chính để xử lý OCR"""

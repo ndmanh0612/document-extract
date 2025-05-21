@@ -16,7 +16,8 @@ RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
 RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
 RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "admin123")
 QUEUE_EXTRACT_CV = os.getenv("RABBITMQ_QUEUE_EXTRACT_CV", "extract_cv_task_queue")
-DLQ_CV_QUEUE = os.getenv("RABBITMQ_DLQ_CV_QUEUE", "dlq_cv_queue")
+LLM_CV_QUEUE = os.getenv("RABBITMQ_LLM_CV_QUEUE", "llm_cv_queue")
+
 
 # Cấu hình logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -38,14 +39,12 @@ def get_rabbitmq_connection():
 
 def process_task(ch, method, properties, body):
     ch.basic_ack(delivery_tag=method.delivery_tag)
-    """Xử lý OCR và gửi từng trang vào PAGE_QUEUE hoặc webhook nếu lỗi"""
+    """Xử lý OCR và gửi nội dung từng file vào LLM_CV_QUEUE"""
     message = json.loads(body)
     file_url = message["file_url"]
     transaction_id = message["transaction_id"]
     callback_url = message["callback_url"]  # URL webhook
     metadata = message["metadata"]
-    json_field = metadata.get("json_field", {})
-    use_model = metadata.get("use_model", "gemini")
 
     logging.info(f"📂 Processing file: {file_url}")
 
@@ -54,45 +53,102 @@ def process_task(ch, method, properties, body):
     if not file_path:
         error_msg = "Failed to download file"
         logging.error(f"❌ {error_msg}")
-        message_hook = {
+        connection = get_rabbitmq_connection()
+        channel = connection.channel()
+        channel.queue_declare(queue=LLM_CV_QUEUE, durable=True)
+        message_to_llm_queue = {
             "transaction_id": transaction_id, 
             "file_url": file_url, 
+            "callback_url": callback_url,
             "status": "failed", 
             "message": error_msg, 
+            "result_ocr": "",
             "result_extract": {},
             "metadata": metadata,
         }
-        result_to_hook = send_to_webhook(callback_url, transaction_id, message_hook)
-        # ch.basic_ack(delivery_tag=method.delivery_tag)
+        channel.basic_publish(
+            exchange="",
+            routing_key=LLM_CV_QUEUE,
+            body=json.dumps(message_to_llm_queue),
+            properties=pika.BasicProperties(delivery_mode=2)
+        )
+        logging.info(f"✅ Pushed transaction_id: {transaction_id} to LLM_CV_QUEUE")
+        connection.close()
         return
 
     logging.info(f"✅ Done download file: {file_url}")
     # 2. Validate file
-    is_valid, msg = is_valid_file(file_path)
+    is_valid, error_msg = is_valid_file(file_path)
     if not is_valid:
-        logging.error(f"❌ {msg}")
-        message_hook = {
+        logging.error(f"❌ {error_msg}")
+        connection = get_rabbitmq_connection()
+        channel = connection.channel()
+        channel.queue_declare(queue=LLM_CV_QUEUE, durable=True)
+        message_to_llm_queue = {
             "transaction_id": transaction_id, 
             "file_url": file_url, 
+            "callback_url": callback_url,
             "status": "failed", 
-            "message": msg, 
+            "message": error_msg, 
+            "result_ocr": "",
             "result_extract": {},
             "metadata": metadata,
         }
-        result_to_hook = send_to_webhook(callback_url, transaction_id, message_hook)
+        channel.basic_publish(
+            exchange="",
+            routing_key=LLM_CV_QUEUE,
+            body=json.dumps(message_to_llm_queue),
+            properties=pika.BasicProperties(delivery_mode=2)
+        )
+        logging.info(f"✅ Pushed transaction_id: {transaction_id} to LLM_CV_QUEUE")
+        connection.close()
+
         # Xóa đường dẫn file
         if os.path.exists(file_path):
             os.remove(file_path)
             logging.info(f"✅ Deleted file: {file_path}")
         else:
             logging.info(f"❌ Not found path to delete: {file_path}")
-        # ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+    
+    # 3. Validate danh sách các trường cần bóc tách
+    json_field = metadata.get("json_field", {})
+    if not isinstance(json_field, list) or not all(isinstance(item, dict) for item in json_field):
+        error_msg = "Danh sách các trường trích xuất không hợp lệ"
+        logging.error(f"❌ {error_msg}")
+        connection = get_rabbitmq_connection()
+        channel = connection.channel()
+        channel.queue_declare(queue=LLM_CV_QUEUE, durable=True)
+        message_to_llm_queue = {
+            "transaction_id": transaction_id, 
+            "file_url": file_url, 
+            "callback_url": callback_url,
+            "status": "failed", 
+            "message": error_msg, 
+            "result_ocr": "",
+            "result_extract": {},
+            "metadata": metadata,
+        }
+        channel.basic_publish(
+            exchange="",
+            routing_key=LLM_CV_QUEUE,
+            body=json.dumps(message_to_llm_queue),
+            properties=pika.BasicProperties(delivery_mode=2)
+        )
+        logging.info(f"✅ Pushed transaction_id: {transaction_id} to LLM_CV_QUEUE")
+        connection.close()
+
+        # Xóa đường dẫn file
+        if os.path.exists(file_path):
+            os.remove(file_path)
+            logging.info(f"✅ Deleted file: {file_path}")
+        else:
+            logging.info(f"❌ Not found path to delete: {file_path}")
         return
 
-    # 3. Xử lý extract CV và gửi kết quả qua Webhook
+    # 4. Xử lý extract CV và gửi kết quả sang LLM_CV_QUEUE
     logging.info(f"🔍 Running extract CV for: {file_path}")
-    result_extract, tokens_in, tokens_out, time_ocr, time_llm = asyncio.get_event_loop().run_until_complete(extract_cv(file_path, json_field, use_model))
-    logging.info(f"🔍 Tokens in: {tokens_in}, Tokens out: {tokens_out}, Time_ocr: {time_ocr}, Time_LLM: {time_llm}, Model: {use_model}")
+    result_ocr, time_ocr, base64_avatars = asyncio.get_event_loop().run_until_complete(extract_cv(file_path))
 
     # Xóa đường dẫn file
     if os.path.exists(file_path):
@@ -100,87 +156,61 @@ def process_task(ch, method, properties, body):
         logging.info(f"✅ Deleted file: {file_path}")
     else:
         logging.info(f"❌ Not found path to delete: {file_path}")
-        
-    if not result_extract:
-        error_msg = "Extract CV return empty"
+    
+    # Nếu kết quả OCR trả string rỗng
+    if not result_ocr:
+        error_msg = "OCR CV return empty"
         logging.error(f"❌ {error_msg}")
-        message_hook = {
+        connection = get_rabbitmq_connection()
+        channel = connection.channel()
+        channel.queue_declare(queue=LLM_CV_QUEUE, durable=True)
+        message_to_llm_queue = {
             "transaction_id": transaction_id, 
             "file_url": file_url, 
+            "callback_url": callback_url,
             "status": "failed", 
             "message": error_msg, 
+            "result_ocr": "",
             "result_extract": {},
             "metadata": metadata,
         }
-        result_to_hook = send_to_webhook(callback_url, transaction_id, message_hook)
-        # ch.basic_ack(delivery_tag=method.delivery_tag)
+        channel.basic_publish(
+            exchange="",
+            routing_key=LLM_CV_QUEUE,
+            body=json.dumps(message_to_llm_queue),
+            properties=pika.BasicProperties(delivery_mode=2)
+        )
+        logging.info(f"✅ Pushed transaction_id: {transaction_id} to LLM_CV_QUEUE")
+        connection.close()
         return
 
-    logging.info(f"📤 Sending result_extract to webhook for transaction {transaction_id}")
+    logging.info(f"✅ OCR success, sending result_ocr to LLM_CV_QUEUE for transaction {transaction_id}")
+    logging.info(f"📂 Text OCR CV: \n{result_ocr}")
 
-    message_to_hook = {
-        "transaction_id": transaction_id, 
+    metadata["time_ocr"] = time_ocr
+    metadata["base64_avatars"] = base64_avatars
+
+    connection = get_rabbitmq_connection()
+    channel = connection.channel()
+    channel.queue_declare(queue=LLM_CV_QUEUE, durable=True)
+    message_to_llm_queue = {
+        "transaction_id": f"{transaction_id}", 
         "file_url": file_url, 
-        "status": "success",
-        "tokens_in": tokens_in,
-        "tokens_out": tokens_out,
-        "time_ocr": time_ocr,
-        "time_llm": time_llm,
-        "message": "Extract CV completed successfully", 
-        "result_extract": result_extract,
+        "callback_url": callback_url,
+        "status": "success", 
+        "message": "OCR success", 
+        "result_ocr": result_ocr,
+        "result_extract": {},
         "metadata": metadata,
     }
-
-    max_retry = 3
-    count_retry = 0
-    while True:
-        # Gửi webhook và kiểm tra phản hồi
-        result = send_to_webhook(
-            callback_url,
-            transaction_id,
-            message_to_hook
-        )
-        count_retry += 1
-
-        if result == "success":
-            logging.info(f"✅ Successfully sent result_extract for transaction {transaction_id}")
-            break
-            # ch.basic_ack(delivery_tag=method.delivery_tag)
-
-        elif result == "permanent_fail":
-            logging.error(f"❌ Webhook permanently failed for transaction {transaction_id}, skipping.")
-            break
-            # ch.basic_ack(delivery_tag=method.delivery_tag)  # Không retry
-
-        elif result == "retry":
-            logging.warning(f"🔄 Sent Webhook fail, retry {count_retry}")
-            time.sleep(3) # Chời 3 giây trước khi retry
-
-        if count_retry >= max_retry:
-            logging.warning(f"❌ Retry fail, pushing transaction {transaction_id} to DLQ.")
-            # Đẩy vào Dead Letter Queue (DLQ) để retry sau
-            connection = get_rabbitmq_connection()
-            channel = connection.channel()
-            channel.queue_declare(queue=DLQ_CV_QUEUE, durable=True)
-
-            dlq_message = {
-                "transaction_id": transaction_id,
-                "file_url": file_url,
-                "result_extract": result_extract,
-                "callback_url": callback_url,
-                "metadata": metadata
-            }
-
-            channel.basic_publish(
-                exchange="",
-                routing_key=DLQ_CV_QUEUE,
-                body=json.dumps(dlq_message),
-                properties=pika.BasicProperties(delivery_mode=2),
-            )
-
-            connection.close()
-            # ch.basic_ack(delivery_tag=method.delivery_tag)  # Xác nhận đã xử lý
-            break
+    channel.basic_publish(
+        exchange="",
+        routing_key=LLM_CV_QUEUE,
+        body=json.dumps(message_to_llm_queue),
+        properties=pika.BasicProperties(delivery_mode=2)
+    )
+    logging.info(f"✅ Pushed transaction_id: {transaction_id} to LLM_CV_QUEUE")
+    connection.close()
 
 
 def start_consumer():

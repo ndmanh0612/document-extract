@@ -9,8 +9,8 @@ from dotenv import load_dotenv
 # Load biến môi trường
 load_dotenv()
 RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
-RABBITMQ_USER = os.getenv("RABBITMQ_USER", "guest")
-RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "guest")
+RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
+RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD", "admin123")
 PAGE_QUEUE = os.getenv("RABBITMQ_PAGE_QUEUE", "page_queue")
 DLQ_OCR_QUEUE = os.getenv("RABBITMQ_DLQ_OCR_QUEUE", "dlq_ocr_queue")
 
@@ -52,41 +52,27 @@ def process_page(ch, method, properties, body):
 
     logging.info(f"📤 Sending page {page_number} to webhook for url {file_url} transaction {transaction_id}")
 
-    is_last_msg = False
+    message_to_hook = {
+        "transaction_id": transaction_id, 
+        "file_url": file_url,
+        "url_idx": url_idx,
+        "total_url": total_url,
+        "status": status,
+        "progress": round(total_progress, 2),
+        "is_last_msg": False,
+        "message": "OCR processing",
+        "pages": {"page_number": page_number, "text": text},
+        "metadata": metadata
+    }
     if status_last_msg:
-        is_last_msg = True
-        message_to_hook = {
-            "transaction_id": transaction_id, 
-            "file_url": file_url,
-            "url_idx": url_idx,
-            "total_url": total_url,
-            "status": status,
-            "progress": round(total_progress, 2),
-            "is_last_msg": is_last_msg,
-            "message": "OCR completed",
-            "pages": {"page_number": page_number, "text": text},
-            "status_full_msg": {
-                "status": status_last_msg["status"],
-                "progress": round(status_last_msg["progress"],2),
-                "lst_url": status_last_msg["lst_url"]
-            },
-            "metadata": metadata
+        message_to_hook["is_last_msg"] = True
+        message_to_hook["message"] = "OCR completed"
+        message_to_hook["status_full_msg"] = {
+            "status": status_last_msg["status"],
+            "progress": round(status_last_msg["progress"],2),
+            "lst_url": status_last_msg["lst_url"]
         }
-    else:
-        message_to_hook = {
-            "transaction_id": transaction_id, 
-            "file_url": file_url,
-            "url_idx": url_idx,
-            "total_url": total_url,
-            "status": status,
-            "progress": round(total_progress, 2),
-            "is_last_msg": is_last_msg,
-            "message": "OCR processing",
-            "pages": {"page_number": page_number, "text": text},
-            "metadata": metadata
-        }
-
-    # print(f"Callback_url: {callback_url}")
+        
     # Gửi webhook và kiểm tra phản hồi
     max_retry = 3
     count_retry = 0
@@ -100,12 +86,10 @@ def process_page(ch, method, properties, body):
         if result == "success":
             logging.info(f"✅ Successfully sent page {page_number} for transaction {transaction_id}")
             break
-            # ch.basic_ack(delivery_tag=method.delivery_tag)
 
         elif result == "permanent_fail":
             logging.error(f"❌ Webhook permanently failed for page {page_number}, skipping.")
             break
-            # ch.basic_ack(delivery_tag=method.delivery_tag)  # Không retry
 
         elif result == "retry":
             logging.warning(f"🔄 Sent Webhook fail, retry {count_retry}")
@@ -135,7 +119,6 @@ def process_page(ch, method, properties, body):
             )
 
             connection.close()
-            # ch.basic_ack(delivery_tag=method.delivery_tag)  # Xác nhận đã xử lý
             break
 
 def start_page_consumer():
