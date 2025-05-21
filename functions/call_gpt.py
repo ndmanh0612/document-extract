@@ -16,6 +16,7 @@ import re
 
 from functions.process_date import find_date_type, replace_datetime
 from concurrent.futures import ThreadPoolExecutor
+from google.api_core.exceptions import ResourceExhausted
 
 load_dotenv()
 
@@ -216,7 +217,23 @@ def gpt_ocr_page_table(
     user_prompt=USER_PARSE_IMAGE_PROMPT,
     model="gpt-4o-mini",
 ):
-    return _chat_with_images([image], system_prompt, user_prompt, model=model)
+    # return _chat_with_images([image], system_prompt, user_prompt, model=model)
+
+    retries = 0
+    MAX_RETRIES = 5
+    TIME_DELAY = 5
+
+    while retries < MAX_RETRIES:
+        try:
+            result = _chat_with_images([image], system_prompt, user_prompt, model=model)
+            return result
+        except Exception as e:
+            retries += 1
+            time.sleep(TIME_DELAY)
+            logging.warning(f"❌ Lỗi khi gọi Gemini: {e}. Thử lại {retries}/{MAX_RETRIES}...")
+            if retries == MAX_RETRIES:
+                logging.error("Đã thử tối đa số lần. STOP.")
+                return ""
 
 
 def collect_types(fields):
@@ -348,6 +365,7 @@ def process_dynamic_field(text_ocr, json_field, json_type):
         prompt_tokens = response.usage.prompt_tokens
         result = response.choices[0].message.content
         result = extract_largest_dict(result)
+        logging.info(f"============= GPT EXTRACT =============\n{result}")
         time_gpt = round(time.time() - s_time, 2)
 
         return result, prompt_tokens, completion_tokens, time_gpt, "gpt"
@@ -388,21 +406,19 @@ def gemini_extract_field(text_ocr, json_field, json_type):
         )
         result = response.text
         result = extract_json_content(result)
-        logging.info(f"📂 Trước loads: {type(result)} \n{result}")
         result = json.loads(result)
-        logging.info(f"📂 Sau loads: {type(result)} \n{result}")
-        # try:
-        #     result = json.loads(result)
-        #     print(f"Sau loads: {type(result)} \n{result}")
-        # except:
-        #     print(f"Xử lý ngoại lệ nếu là dấu nháy đơn")
-        #     result = ast.literal_eval(result)
-        #     print(f"Nháy đơn: {type(result)} \n{result}")
+        logging.info(f"============= GEMINI EXTRACT =============\n{result}")
         token_in = response.usage_metadata.prompt_token_count
         token_out = response.usage_metadata.candidates_token_count
         time_gpt = round(time.time() - s_time, 2)
 
         return result, token_in, token_out, time_gpt, "gemini"
+    
+    except ResourceExhausted as e:
+        if e.code == 429 or "quota" in str(e).lower():
+            logging.warning("⚠️  Rate limit (429) bị vượt quá.")
+            return "rate_limit", 0, 0, 0, ""
+
     except Exception as e1:
         logging.error(f"❌ Gemini lỗi, thử extract lại bằng GPT: {e1}")
         try:

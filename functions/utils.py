@@ -4,7 +4,7 @@ from functions.process_file_doc_docx import parse_doc_and_docx
 from functions.process_epub import parse_epub
 from functions.process_excel import parse_excel
 from functions.process_odt import parse_odt
-from functions.process_powerpoint import parse_ppt_and_pptx
+from functions.process_powerpoint import parse_ppt_and_pptx, llm_read_pptx
 from functions.process_pdf import process_pdf_text
 from functions.process_image import infer_ocr
 import time
@@ -76,7 +76,7 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata)
 
     # ======== XỬ LÝ FILE POWERPOINT ==========
     elif file_name.endswith(("ppt", "pptx")):
-        full_text = parse_ppt_and_pptx(file_path)
+        full_text, push_page_queue = llm_read_pptx(file_path, metadata)
 
     # ======== XỬ LÝ FILE EPUB ==========
     elif file_name.endswith("epub"):
