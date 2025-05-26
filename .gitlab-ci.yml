@@ -2,20 +2,19 @@ deploy:
   stage: deploy
   only:
     - master
+
   variables:
+    GIT_STRATEGY: "none"
     DEPLOY_USER: root
     DEPLOY_SERVER: 171.244.46.168
     DEPLOY_PATH: /var/ai-services/document-extract
-    
+  before_script:
+    - whoami   
   script:
     - echo ">>> SSH vào server và deploy"
     - |
       ssh -p 22 "$DEPLOY_USER@$DEPLOY_SERVER" <<EOF
       set -e
-      cd "$DEPLOY_PATH"
-      git config --global url."https://gitlab-public.1office.vn/".insteadOf "https://gitlab.1office.vn/"
-      echo "Pull code"
-      git pull origin master
-      
+      ls
       EOF
     - echo "Deploy done"
