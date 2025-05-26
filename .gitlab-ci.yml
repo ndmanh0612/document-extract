@@ -14,6 +14,8 @@ deploy:
       set -e
       cd "$DEPLOY_PATH"
       git config --global url."https://gitlab-public.1office.vn/".insteadOf "https://gitlab.1office.vn/"
-      ls
+      echo "Pull code"
+      git pull origin master
+      
       EOF
     - echo "Deploy done"
