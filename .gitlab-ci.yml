@@ -1,0 +1,18 @@
+deploy:
+  stage: deploy
+  only:
+    - master
+  variables:
+    DEPLOY_USER: root
+    DEPLOY_SERVER: 171.244.46.168
+    DEPLOY_PATH: /var/ai-services/document-extract
+
+  script:
+    - echo ">>> SSH vào server và deploy"
+    - |
+      ssh -p 22 "$DEPLOY_USER@$DEPLOY_SERVER" <<EOF
+      set -e
+      cd "$DEPLOY_PATH"
+      ls
+      EOF
+    - echo "Deploy done"
