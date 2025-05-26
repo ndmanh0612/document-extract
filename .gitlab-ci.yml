@@ -7,6 +7,9 @@ deploy:
     DEPLOY_SERVER: 171.244.46.168
     DEPLOY_PATH: /var/ai-services/document-extract
 
+  before_script:
+    - git config --global url."https://gitlab-public.1office.vn/".insteadOf "https://gitlab.1office.vn/"
+    
   script:
     - echo ">>> SSH vào server và deploy"
     - |
