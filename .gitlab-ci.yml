@@ -15,6 +15,7 @@ deploy:
     - |
       ssh -p 22 "$DEPLOY_USER@$DEPLOY_SERVER" <<EOF
       set -e
+      cd "$DEPLOY_PATH"
       ls
       EOF
     - echo "Deploy done"
