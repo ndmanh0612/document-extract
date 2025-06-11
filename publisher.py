@@ -5,13 +5,18 @@ import uuid
 import logging
 import uvicorn
 import requests
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, HttpUrl
 from requests.exceptions import RequestException
 from typing import Optional, Dict, List
 from dotenv import load_dotenv  # Load ENV
 from urllib.parse import urlparse
 import socket
+
+from prometheus_client import Counter, Gauge, generate_latest, CONTENT_TYPE_LATEST, make_asgi_app
+import pynvml
+import time
+import psutil
 
 # Load biến môi trường từ file .env
 load_dotenv()
@@ -36,6 +41,62 @@ class TaskRequest(BaseModel):
     transaction_id: str
     callback_url: HttpUrl # Đảm bảo webhook trả về hợp lệ
     metadata: Optional[Dict] = None  # Tùy chọn, có thể chứa bất kỳ dữ liệu nào
+
+# --- 1. Metric đếm tổng số request HTTP
+REQUEST_COUNT = Counter("http_requests_total", "Total HTTP requests")
+ 
+@app.middleware("http")
+async def count_requests(request: Request, call_next):
+    REQUEST_COUNT.inc()
+    response = await call_next(request)
+    return response
+ 
+# --- 2. Metrics tài nguyên hệ thống (CPU, RAM)
+CPU_USAGE = Gauge("cpu_usage_percent", "CPU usage percent")
+MEMORY_USED = Gauge("memory_used_bytes", "Memory used in bytes")
+MEMORY_TOTAL = Gauge("memory_total_bytes", "Total memory in bytes")
+ 
+def update_system_metrics():
+    CPU_USAGE.set(psutil.cpu_percent(interval=1))
+    mem = psutil.virtual_memory()
+    MEMORY_USED.set(mem.used)
+    MEMORY_TOTAL.set(mem.total)
+ 
+# --- 3. Metrics GPU bằng pynvml (nếu có GPU NVIDIA)
+try:
+    pynvml.nvmlInit()
+    gpu_handle = pynvml.nvmlDeviceGetHandleByIndex(0)
+ 
+    GPU_UTIL = Gauge("gpu_utilization_percent", "GPU utilization percent")
+    GPU_MEM_USED = Gauge("gpu_memory_used_bytes", "GPU memory used in bytes")
+    GPU_MEM_TOTAL = Gauge("gpu_memory_total_bytes", "GPU total memory in bytes")
+ 
+    def update_gpu_metrics():
+        util = pynvml.nvmlDeviceGetUtilizationRates(gpu_handle)
+        mem = pynvml.nvmlDeviceGetMemoryInfo(gpu_handle)
+ 
+        GPU_UTIL.set(util.gpu)
+        GPU_MEM_USED.set(mem.used)
+        GPU_MEM_TOTAL.set(mem.total)
+except pynvml.NVMLError:
+    gpu_handle = None
+    print("NVIDIA GPU not found or NVML init failed. GPU metrics will not be available.")
+ 
+# --- 4. Định kỳ cập nhật metrics CPU, RAM, GPU
+def metrics_collector():
+    while True:
+        update_system_metrics()
+        if gpu_handle:
+            update_gpu_metrics()
+        time.sleep(5)  # 5 giây cập nhật 1 lần
+ 
+import threading
+collector_thread = threading.Thread(target=metrics_collector, daemon=True)
+collector_thread.start()
+ 
+# --- 5. Mount endpoint /metrics để Prometheus scrape
+metrics_app = make_asgi_app()
+app.mount("/metrics", metrics_app)
 
 def get_rabbitmq_connection():
     credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASSWORD)
@@ -157,6 +218,4 @@ async def extract_cv_task(request: TaskRequest):
         "message": "Task submitted Extract CV successfully",
         "transaction_id": request.transaction_id
     }
-# Hàm main để chạy Uvicorn
-if __name__ == "__main__":
-    uvicorn.run("publisher:app", host="0.0.0.0", port=8002, reload=True)
+
