@@ -104,21 +104,21 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
             list_tables_page, list_layout_page, list_avatar_page = detect_layout(
                 img_list_np, model_doclayout, device
             )
-
-            image_avatars = []
-            for image, list_avatar in zip(batch, list_avatar_page):
-                for avatar in list_avatar:
-                    x1, y1, x2, y2 = avatar
-                    image_avatar = image.crop((x1, y1, x2, y2))
-                    image_avatars.append(image_avatar)
-
             base64_avatars_batch = []
 
-            for idx, image in enumerate(image_avatars):
-                buffer = BytesIO()
-                image.save(buffer, format="PNG")
-                img_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
-                base64_avatars_batch.append(img_base64)
+            if mode_use == "cv":
+                image_avatars = []
+                for image, list_avatar in zip(batch, list_avatar_page):
+                    for avatar in list_avatar:
+                        x1, y1, x2, y2 = avatar
+                        image_avatar = image.crop((x1, y1, x2, y2))
+                        image_avatars.append(image_avatar)
+
+                for idx, image in enumerate(image_avatars):
+                    buffer = BytesIO()
+                    image.save(buffer, format="PNG")
+                    img_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+                    base64_avatars_batch.append(img_base64)
 
             text_pages = []
             for page_num in range(len(batch)):
