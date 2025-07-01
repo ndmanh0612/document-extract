@@ -36,6 +36,8 @@ ALLOWED_MIME_TYPES = {
     "image/png", # .png
     "application/pdf", # .pdf
     "application/msword", # .doc
+    "application/vnd.ms-word", # .doc (ít gặp)
+    "application/CDFV2", # .doc
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document", # .docx
     "application/epub+zip", # .epub
     "application/vnd.oasis.opendocument.text", # .odt
