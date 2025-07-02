@@ -141,13 +141,14 @@ def post_process_layout(
                 text_box = box(*position)
                 area_text = text_box.area
                 candidate_layouts = []
+                
+                if area_text > 0:
+                    for layout in layout_page:
+                        layout_box = box(*layout["bbox"])
+                        area_intersection = layout_box.intersection(text_box).area
 
-                for layout in layout_page:
-                    layout_box = box(*layout["bbox"])
-                    area_intersection = layout_box.intersection(text_box).area
-
-                    if area_intersection / area_text > 0.4:
-                        candidate_layouts.append((layout, layout_box, area_intersection))
+                        if area_intersection / area_text > 0.4:
+                            candidate_layouts.append((layout, layout_box, area_intersection))
 
                 # Nếu có nhiều layout thỏa mãn, chọn layout lớn nhất có thể
                 if candidate_layouts:
