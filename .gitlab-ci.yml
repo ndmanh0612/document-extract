@@ -1,29 +1,32 @@
 stages:
-  - deploy
+  - deploy_prod
+  - deploy_event
 
+# Template dùng chung cho tất cả server
 .DEPLOY_AI_SERVICE: &DEPLOY_AI_SERVICE
   script:
     - echo ">>> SSH vào server và deploy"
     - |
       ssh -p 22 "$DEPLOY_USER@$DEPLOY_SERVER" <<EOF
-      set -e
-      cd "$DEPLOY_PATH"
-      echo "Pull code"
-      git pull origin master
+        set -e
+        cd "$DEPLOY_PATH"
 
-      echo "Restart service"
-      systemctl status documentapi.service
-      systemctl status documentqueuecv.service
-      systemctl status documentqueueocr.service
-      systemctl status documentqueuepage.service
-      systemctl status documentqueue.target
+        echo "Pull code"
+        git pull origin master
+
+        echo "Restart service"
+        systemctl status documentapi.service
+        systemctl status documentqueuecv.service
+        systemctl status documentqueueocr.service
+        systemctl status documentqueuepage.service
+        systemctl status documentqueue.target
       EOF
     - echo "Deploy done"
   only:
     - master
 
 deploy_to_server_PROD:
-  stage: deploy
+  stage: deploy_prod
   <<: *DEPLOY_AI_SERVICE
   variables:
     GIT_STRATEGY: "none"
@@ -32,9 +35,7 @@ deploy_to_server_PROD:
     DEPLOY_PATH: /var/ai-services/document-extract
 
 deploy_to_server_EVENT:
-  stage: deploy
-  needs:
-    - deploy_to_server_PROD
+  stage: deploy_event
   <<: *DEPLOY_AI_SERVICE
   variables:
     GIT_STRATEGY: "none"
