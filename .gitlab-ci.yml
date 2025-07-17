@@ -6,7 +6,7 @@ deploy:
   variables:
     GIT_STRATEGY: "none"
     DEPLOY_USER: root
-    DEPLOY_SERVER: 171.244.46.168
+    DEPLOY_SERVER: 171.244.46.169
     DEPLOY_PATH: /var/ai-services/document-extract
   script:
     - echo ">>> SSH vào server và deploy"
