@@ -135,9 +135,9 @@ def is_valid_file(file):
         if ext not in ALLOWED_EXTENSIONS:
             return False, "Unsupported file format."
 
-        # Kiểm tra MIME type
-        if file_mime_type not in ALLOWED_MIME_TYPES:
-            return False, f"Invalid MIME type: {file_mime_type}"
+        # # Kiểm tra MIME type
+        # if file_mime_type not in ALLOWED_MIME_TYPES:
+        #     return False, f"Invalid MIME type: {file_mime_type}"
 
         # Kiểm tra kích thước file
         if file_size > MAX_FILE_SIZE:
