@@ -20,11 +20,11 @@ stages:
         pip install -r requirements_2.txt
 
         echo "Restart service"
-        systemctl status documentapi.service
-        systemctl status documentqueuecv.service
-        systemctl status documentqueueocr.service
-        systemctl status documentqueuepage.service
-        systemctl status documentqueue.target
+        systemctl restart documentapi.service
+        systemctl restart documentqueuecv.service
+        systemctl restart documentqueueocr.service
+        systemctl restart documentqueuepage.service
+        systemctl restart documentqueue.target
       EOF
     - echo "Deploy done"
   only:
