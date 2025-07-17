@@ -1,13 +1,8 @@
-deploy:
-  stage: deploy
-  only:
-    - master
+stages:
+  - deploy
 
-  variables:
-    GIT_STRATEGY: "none"
-    DEPLOY_USER: root
-    DEPLOY_SERVER: 171.244.46.169
-    DEPLOY_PATH: /var/ai-services/document-extract
+.DEPLOY_AI_SERVICE: &DEPLOY_AI_SERVICE
+  stage: deploy
   script:
     - echo ">>> SSH vào server và deploy"
     - |
@@ -25,3 +20,23 @@ deploy:
       systemctl status documentqueue.target
       EOF
     - echo "Deploy done"
+  only:
+    - master
+  
+deploy_to_server_PROD:
+  <<: *DEPLOY_AI_SERVICE
+  variables:
+    GIT_STRATEGY: "none"
+    DEPLOY_USER: root
+    DEPLOY_SERVER: 171.244.46.168
+    DEPLOY_PATH: /var/ai-services/document-extract
+
+deploy_to_server_EVENT:
+  <<: *DEPLOY_AI_SERVICE
+  needs:
+    - deploy_to_server_PROD
+  variables:
+    GIT_STRATEGY: "none"
+    DEPLOY_USER: root
+    DEPLOY_SERVER: 171.244.46.169
+    DEPLOY_PATH: /var/ai-services/document-extract
