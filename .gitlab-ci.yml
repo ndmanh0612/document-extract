@@ -2,7 +2,6 @@ stages:
   - deploy
 
 .DEPLOY_AI_SERVICE: &DEPLOY_AI_SERVICE
-  stage: deploy
   script:
     - echo ">>> SSH vào server và deploy"
     - |
@@ -22,8 +21,9 @@ stages:
     - echo "Deploy done"
   only:
     - master
-  
+
 deploy_to_server_PROD:
+  stage: deploy
   <<: *DEPLOY_AI_SERVICE
   variables:
     GIT_STRATEGY: "none"
@@ -32,9 +32,10 @@ deploy_to_server_PROD:
     DEPLOY_PATH: /var/ai-services/document-extract
 
 deploy_to_server_EVENT:
-  <<: *DEPLOY_AI_SERVICE
+  stage: deploy
   needs:
     - deploy_to_server_PROD
+  <<: *DEPLOY_AI_SERVICE
   variables:
     GIT_STRATEGY: "none"
     DEPLOY_USER: root
