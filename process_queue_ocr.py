@@ -73,7 +73,8 @@ def process_task(ch, method, properties, body):
             lst_url.append({
                 "url": file_url,
                 "status": "failed",
-                "msg": error_msg
+                "msg": error_msg,
+                "content_full": ""
             })
             connection = get_rabbitmq_connection()
             channel = connection.channel()
@@ -116,7 +117,8 @@ def process_task(ch, method, properties, body):
             lst_url.append({
                 "url": file_url,
                 "status": "failed",
-                "msg": error_msg
+                "msg": error_msg,
+                "content_full": ""
             })
             connection = get_rabbitmq_connection()
             channel = connection.channel()
@@ -186,7 +188,8 @@ def process_task(ch, method, properties, body):
             lst_url.append({
                 "url": file_url,
                 "status": "failed",
-                "msg": error_msg
+                "msg": error_msg,
+                "content_full": ""
             })
             connection = get_rabbitmq_connection()
             channel = connection.channel()
@@ -228,10 +231,13 @@ def process_task(ch, method, properties, body):
             channel = connection.channel()
             channel.queue_declare(queue=PAGE_QUEUE, durable=True)
 
+            content_full = "\n".join(pages)
+
             lst_url.append({
                 "url": file_url,
                 "status": "success",
-                "msg": "OCR success"
+                "msg": "OCR success",
+                "content_full": content_full
             })
             
             status = ""
@@ -258,7 +264,7 @@ def process_task(ch, method, properties, body):
                     "callback_url": callback_url,
                     "metadata": metadata
                 }
-                if status in ["success", "failed"]:
+                if status in ["success", "failed"] and (number + 1) == len(pages):
                     page_message["status"] = "success"
                     page_message["status_last_msg"] = {
                         "status": status,

@@ -298,10 +298,12 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None):
                 total_progress += progress
 
                 if (batch_id + 1) == len(image_batches):
+                    content_full = "\n".join(full_text)
                     lst_url.append({
                         "url": file_url,
                         "status": "success",
-                        "msg": "OCR success"
+                        "msg": "OCR success",
+                        "content_full": content_full
                     })
 
                 status = ""
@@ -329,7 +331,7 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None):
                         "callback_url": callback_url,
                         "metadata": metadata
                     }
-                    if status in ["success", "failed"]:
+                    if status in ["success", "failed"] and (number + 1) == len(full_text_batch):
                         page_message["status"] = "success"
                         page_message["status_last_msg"] = {
                             "status": status,

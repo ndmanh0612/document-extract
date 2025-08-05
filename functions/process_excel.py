@@ -22,6 +22,13 @@ def parse_excel(file_path):
 
         result = []
         for sheet_name, df in excel_data.items():
+            # Xoá các cột và dòng chỉ chứa NaN
+            df.dropna(how='all', axis=0, inplace=True)  # Xoá dòng toàn NaN
+            df.dropna(how='all', axis=1, inplace=True)  # Xoá cột toàn NaN
+
+            # Thay thế các NaN còn lại bằng chuỗi rỗng
+            df.fillna('', inplace=True)
+
             # Chuyển dữ liệu sheet thành list dict
             text_data = df.to_string(index=False)
 
