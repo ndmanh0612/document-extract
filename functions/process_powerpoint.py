@@ -146,10 +146,12 @@ def llm_read_pptx(file_path, metadata):
                     total_progress += progress
 
                     if len(results) == num_pages:
+                        content_full = "\n".join(results)
                         lst_url.append({
                             "url": file_url,
                             "status": "success",
-                            "msg": "OCR success"
+                            "msg": "OCR success",
+                            "content_full": content_full
                         })
 
                     status = ""

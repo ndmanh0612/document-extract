@@ -153,7 +153,7 @@ def send_to_webhook(callback_url: str, transaction_id: str, result: dict):
         response = requests.post(
             callback_url,
             json= message,
-            timeout=10  # Timeout 10 giây để tránh treo request
+            timeout=60  # Timeout 10 giây để tránh treo request
         )
         response.raise_for_status()  # Bắt lỗi nếu HTTP status code >= 400
         logging.info(f"Sent sucessful message : {message}")
@@ -166,13 +166,16 @@ def send_to_webhook(callback_url: str, transaction_id: str, result: dict):
             logging.error(f"❌ Webhook failed permanently ({status_code}): {e}")
             return "permanent_fail"
         elif status_code in [500, 503]: #  Lỗi tạm thời phía server
-            return (f"🔄 Webhook temporary failure ({status_code}), will retry: {e}")
+            logging.error(f"🔄 Webhook temporary failure ({status_code}), will retry: {e}")
+            return "retry"
 
     except requests.exceptions.ConnectionError: # Khi không thể kết nối đến callback_url (ví dụ: hostname sai, mất mạng…).
-        return "🔄 Webhook connection error, will retry."
+        logging.error("🔄 Webhook connection error, will retry.")
+        return "retry"
 
     except requests.exceptions.Timeout: # Khi request quá thời gian giới hạn (ở đây là timeout=10 giây).
-        return "🔄 Webhook timeout, will retry."
+        logging.error("🔄 Webhook timeout, will retry.")
+        return "retry"
 
     except requests.exceptions.RequestException as e: # Đây là lỗi tổng quát, bắt mọi exception còn lại của requests.
         logging.error(f"❌ Unexpected error: {e}")

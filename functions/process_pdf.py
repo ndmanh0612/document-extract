@@ -173,10 +173,12 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
             total_progress += progress
 
             if (batch_id + 1) == len(image_batches):
+                content_full = "\n".join(full_text)
                 lst_url.append({
                     "url": file_url,
                     "status": "success",
-                    "msg": "OCR success"
+                    "msg": "OCR success",
+                    "content_full": content_full
                 })
 
             status = ""
@@ -204,7 +206,7 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
                     "callback_url": callback_url,
                     "metadata": metadata
                 }
-                if status in ["success", "failed"]:
+                if status in ["success", "failed"] and (number + 1) == len(batch_text):
                     page_message["status"] = "success"
                     page_message["status_last_msg"] = {
                         "status": status,
