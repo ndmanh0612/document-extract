@@ -11,8 +11,8 @@ from requests.exceptions import RequestException
 from typing import Optional, Dict, List
 from dotenv import load_dotenv  # Load ENV
 from urllib.parse import urlparse
-from utils import download_file, is_valid_file, send_to_webhook
-from ocr_processor import ocr_with_queue, ocr
+# from utils import download_file, is_valid_file, send_to_webhook
+# from ocr_processor import ocr
 import socket
 
 from prometheus_client import Counter, Gauge, generate_latest, CONTENT_TYPE_LATEST, make_asgi_app
@@ -230,74 +230,74 @@ async def extract_cv_task(request: TaskQueueRequest):
     }
 
 
-@app.post("/ocr_no_queue")
-async def task_ocr_no_queue(request: OCRRequest):
-    """API nhận request và trả về kết quả"""
-    logging.info(f"== TASK MESSAGE NO QUEUE ==\n{request}")
+# @app.post("/ocr_no_queue")
+# async def task_ocr_no_queue(request: OCRRequest):
+#     """API nhận request và trả về kết quả"""
+#     logging.info(f"== TASK MESSAGE NO QUEUE ==\n{request}")
 
-    task_id = str(uuid.uuid4())
+#     task_id = str(uuid.uuid4())
 
-    file_url = request.file_url
-    if isinstance(file_url, HttpUrl):
-        lst_file_url = [str(file_url)]
-    if isinstance(file_url, List):
-        lst_file_url = [str(url) for url in file_url]
+#     file_url = request.file_url
+#     if isinstance(file_url, HttpUrl):
+#         lst_file_url = [str(file_url)]
+#     if isinstance(file_url, List):
+#         lst_file_url = [str(url) for url in file_url]
     
-    use_gpt = request.use_gpt
-    metadata = request.metadata
+#     use_gpt = request.use_gpt
+#     metadata = request.metadata
 
-    # đáng lẽ nó phải là list file, mỗi file tương ứng 1 dict, mỗi dict có chứa is error, message, content
-    result_ocr = []
-    for url_idx, file_url in enumerate(lst_file_url):
-        logging.info(f"📂 Processing file: {file_url}")
+#     # đáng lẽ nó phải là list file, mỗi file tương ứng 1 dict, mỗi dict có chứa is error, message, content
+#     result_ocr = []
+#     for url_idx, file_url in enumerate(lst_file_url):
+#         logging.info(f"📂 Processing file: {file_url}")
 
-        # 1. Tải file từ URL
-        file_path = download_file(file_url)
-        if not file_path:
-            error_msg = f"Failed to download file {file_url}"
-            logging.error(f"❌ {error_msg}")
-            result_ocr.append({
-                "error": True,
-                "message": error_msg,
-                "content": ""
-            })
-            continue
+#         # 1. Tải file từ URL
+#         file_path = download_file(file_url)
+#         if not file_path:
+#             error_msg = f"Failed to download file {file_url}"
+#             logging.error(f"❌ {error_msg}")
+#             result_ocr.append({
+#                 "error": True,
+#                 "message": error_msg,
+#                 "content": ""
+#             })
+#             continue
 
-        logging.info(f"✅ Done download file: {file_url}")
-        # 2. Validate file
-        is_valid, error_msg = is_valid_file(file_path)
-        if not is_valid:
-            error_msg = f"Valid failed: {file_url}, error_msg {error_msg}"
-            logging.error(f"❌ {error_msg}")
-            result_ocr.append({
-                "error": True,
-                "message": error_msg,
-                "content": ""
-            })
-            # Xóa đường dẫn file
-            if os.path.exists(file_path):
-                os.remove(file_path)
-                logging.info(f"✅ Deleted file: {file_path}")
-            else:
-                logging.info(f"❌ Not found path to delete: {file_path}")
-            continue
+#         logging.info(f"✅ Done download file: {file_url}")
+#         # 2. Validate file
+#         is_valid, error_msg = is_valid_file(file_path)
+#         if not is_valid:
+#             error_msg = f"Valid failed: {file_url}, error_msg {error_msg}"
+#             logging.error(f"❌ {error_msg}")
+#             result_ocr.append({
+#                 "error": True,
+#                 "message": error_msg,
+#                 "content": ""
+#             })
+#             # Xóa đường dẫn file
+#             if os.path.exists(file_path):
+#                 os.remove(file_path)
+#                 logging.info(f"✅ Deleted file: {file_path}")
+#             else:
+#                 logging.info(f"❌ Not found path to delete: {file_path}")
+#             continue
 
-        # 3. Xử lý OCR & Gửi vào PAGE_QUEUE
-        logging.info(f"🔍 Running OCR for: {file_path}")
-        text_file, time_ocr, base64_avatars = await ocr(file_path, use_gpt)
-        logging.info(f"🔍 Time_ocr: {time_ocr}")
+#         # 3. Xử lý OCR & Gửi vào PAGE_QUEUE
+#         logging.info(f"🔍 Running OCR for: {file_path}")
+#         text_file, time_ocr, base64_avatars = await ocr(file_path, use_gpt)
+#         logging.info(f"🔍 Time_ocr: {time_ocr}")
 
-        result_ocr.append({
-            "error": False,
-            "message": "OCR success",
-            "content": text_file
-        })
+#         result_ocr.append({
+#             "error": False,
+#             "message": "OCR success",
+#             "content": text_file
+#         })
 
-        # Xóa đường dẫn file
-        if os.path.exists(file_path):
-            os.remove(file_path)
-            logging.info(f"✅ Deleted file: {file_path}")
-        else:
-            logging.info(f"❌ Not found path to delete: {file_path}")
+#         # Xóa đường dẫn file
+#         if os.path.exists(file_path):
+#             os.remove(file_path)
+#             logging.info(f"✅ Deleted file: {file_path}")
+#         else:
+#             logging.info(f"❌ Not found path to delete: {file_path}")
 
-    return result_ocr
+#     return result_ocr
