@@ -153,8 +153,9 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
             batch_text = post_process_pdf_text(
                 text_pages, batch, list_tables_page, list_layout_page
             )
-        except:
+        except Exception as e:
             logging.error(f"❌ Xử lý lỗi batch {batch_id} của url_idx {url_idx}")
+            logging.error(str(e))
             return [], []
 
         # batch_text = "\n".join(page_text for page_text in batch_text)
