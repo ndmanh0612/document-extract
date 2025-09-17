@@ -1,6 +1,6 @@
 stages:
   - deploy_prod
-  - deploy_event
+#  - deploy_event
 
 # Template dùng chung cho tất cả server
 .DEPLOY_AI_SERVICE: &DEPLOY_AI_SERVICE
@@ -39,11 +39,11 @@ deploy_to_server_PROD:
     DEPLOY_SERVER: 171.244.46.168
     DEPLOY_PATH: /var/ai-services/document-extract
 
-deploy_to_server_EVENT:
-  stage: deploy_event
-  <<: *DEPLOY_AI_SERVICE
-  variables:
-    GIT_STRATEGY: "none"
-    DEPLOY_USER: root
-    DEPLOY_SERVER: 171.244.46.169
-    DEPLOY_PATH: /var/ai-services/document-extract
+#deploy_to_server_EVENT:
+#  stage: deploy_event
+#  <<: *DEPLOY_AI_SERVICE
+#  variables:
+#    GIT_STRATEGY: "none"
+#    DEPLOY_USER: root
+#    DEPLOY_SERVER: 171.244.46.169
+#    DEPLOY_PATH: /var/ai-services/document-extract
