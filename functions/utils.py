@@ -10,6 +10,7 @@ from functions.process_image import infer_ocr
 import time
 import fitz
 import logging
+import os
 
 def valid_pdf(file_path):
     doc = fitz.open(file_path)
@@ -32,10 +33,13 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata)
     base64_avatars = []
     push_page_queue = False
 
+    _, ext = os.path.splitext(file_name)   # ext = ".docx"
+    ext = ext.lower()
+
     logging.info(f"============================== START RUN OCR =============================")
 
     # ======== XỬ LÝ FILE PDF ==========
-    if file_name.endswith(".pdf"):
+    if ext in [".pdf"]:
         is_pdf_text = valid_pdf(file_path)
         logging.info(f"✅ VALID PDF DONE, PDF_TEXT: {is_pdf_text}")
         if is_pdf_text:
@@ -54,7 +58,7 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata)
         push_page_queue = True
 
     # ======== XỬ LÝ FILE IMAGE ==========
-    elif file_name.endswith((".png", ".jpg", ".jpeg")):
+    elif ext in [".png", ".jpg", ".jpeg"]:
         doc = DocumentFile.from_images(file_path)
         if doc is None:
             logging.error("❌ Lỗi Doctr đọc file ảnh")
@@ -67,23 +71,23 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata)
         push_page_queue = True
 
     # ======== XỬ LÝ FILE DOC ==========
-    elif file_name.endswith(("doc", "docx")):
+    elif ext in [".doc", ".docx"]:
         full_text = parse_doc_and_docx(file_path)
 
     # ======== XỬ LÝ FILE EXCEL ==========
-    elif file_name.endswith(("xlsx", "xls", "ods")):
+    elif ext in [".xlsx", ".xls", ".ods"]:
         full_text = parse_excel(file_path)
 
     # ======== XỬ LÝ FILE POWERPOINT ==========
-    elif file_name.endswith(("ppt", "pptx")):
+    elif ext in [".ppt", ".pptx"]:
         full_text, push_page_queue = llm_read_pptx(file_path, metadata)
 
     # ======== XỬ LÝ FILE EPUB ==========
-    elif file_name.endswith("epub"):
+    elif ext in [".epub"]:
         full_text = parse_epub(file_path)
 
     # ======== XỬ LÝ FILE ODT ==========
-    elif file_name.endswith("odt"):
+    elif ext in [".odt"]:
         full_text = parse_odt(file_path)
 
     time_ocr = round(time.time() - s_time, 2)

@@ -288,65 +288,65 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None):
             full_text.extend(full_text_batch)
             base64_avatars.extend(base64_avatars_batch)
 
-            # Nếu là ocr thì bắn sang page_queue từng batch
-            if mode_use == "ocr":
-                connection = get_rabbitmq_connection()
-                channel = connection.channel()
-                channel.queue_declare(queue=PAGE_QUEUE, durable=True)
+        # Nếu là ocr thì bắn sang page_queue từng batch
+        if mode_use == "ocr":
+            connection = get_rabbitmq_connection()
+            channel = connection.channel()
+            channel.queue_declare(queue=PAGE_QUEUE, durable=True)
 
-                progress = (len(full_text_batch) / total_page) * (1 / total_url)
-                total_progress += progress
+            progress = (len(full_text_batch) / total_page) * (1 / total_url)
+            total_progress += progress
 
-                if (batch_id + 1) == len(image_batches):
-                    content_full = "\n".join(full_text)
-                    lst_url.append({
-                        "url": file_url,
-                        "status": "success",
-                        "msg": "OCR success",
-                        "content_full": content_full
-                    })
+            if (batch_id + 1) == len(image_batches):
+                content_full = "\n".join(full_text)
+                lst_url.append({
+                    "url": file_url,
+                    "status": "success",
+                    "msg": "OCR success",
+                    "content_full": content_full
+                })
 
-                status = ""
-                if url_idx == total_url and (batch_id + 1) == len(image_batches):
-                    if no_failed:
-                        status = "success"
-                        total_progress = 1
-                    else:
-                        status = "failed"
+            status = ""
+            if url_idx == total_url and (batch_id + 1) == len(image_batches):
+                if no_failed:
+                    status = "success"
+                    total_progress = 1
                 else:
-                    status = "processing"
+                    status = "failed"
+            else:
+                status = "processing"
 
-                for number, text in enumerate(full_text_batch):
-                    page_number = int(batch_id * batch_size + number + 1)
-                    page_message = {
-                        "transaction_id": transaction_id,
-                        "file_url": file_url,
-                        "url_idx": url_idx,
-                        "total_url": total_url,
+            for number, text in enumerate(full_text_batch):
+                page_number = int(batch_id * batch_size + number + 1)
+                page_message = {
+                    "transaction_id": transaction_id,
+                    "file_url": file_url,
+                    "url_idx": url_idx,
+                    "total_url": total_url,
+                    "status": status,
+                    "total_progress": total_progress,
+                    "page_number": page_number,
+                    "text": text,
+                    "message": "OCR success",
+                    "callback_url": callback_url,
+                    "metadata": metadata
+                }
+                if status in ["success", "failed"] and (number + 1) == len(full_text_batch):
+                    page_message["status"] = "success"
+                    page_message["status_last_msg"] = {
                         "status": status,
-                        "total_progress": total_progress,
-                        "page_number": page_number,
-                        "text": text,
-                        "message": "OCR success",
-                        "callback_url": callback_url,
-                        "metadata": metadata
+                        "progress": total_progress,
+                        "lst_url": lst_url
                     }
-                    if status in ["success", "failed"] and (number + 1) == len(full_text_batch):
-                        page_message["status"] = "success"
-                        page_message["status_last_msg"] = {
-                            "status": status,
-                            "progress": total_progress,
-                            "lst_url": lst_url
-                        }
-                    channel.basic_publish(
-                        exchange="",
-                        routing_key=PAGE_QUEUE,
-                        body=json.dumps(page_message),
-                        properties=pika.BasicProperties(delivery_mode=2),
-                    )
-                    logging.info(f"✅ Pushed page: {page_number}, transaction_id: {transaction_id} to PAGE_QUEUE")
+                channel.basic_publish(
+                    exchange="",
+                    routing_key=PAGE_QUEUE,
+                    body=json.dumps(page_message),
+                    properties=pika.BasicProperties(delivery_mode=2),
+                )
+                logging.info(f"✅ Pushed page: {page_number}, transaction_id: {transaction_id} to PAGE_QUEUE")
 
-                connection.close()
+            connection.close()
         
         torch.cuda.empty_cache()
 

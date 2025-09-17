@@ -6,11 +6,13 @@ import logging
 import uvicorn
 import requests
 from fastapi import FastAPI, HTTPException, Request
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel, HttpUrl, Field
 from requests.exceptions import RequestException
 from typing import Optional, Dict, List
 from dotenv import load_dotenv  # Load ENV
 from urllib.parse import urlparse
+from utils import download_file, is_valid_file, send_to_webhook
+from ocr_processor import ocr_with_queue, ocr
 import socket
 
 from prometheus_client import Counter, Gauge, generate_latest, CONTENT_TYPE_LATEST, make_asgi_app
@@ -36,11 +38,17 @@ QUEUE_EXTRACT_CV = os.getenv("RABBITMQ_QUEUE_EXTRACT_CV", "extract_cv_task_queue
 app = FastAPI()
 
 # Model request đầu vào
-class TaskRequest(BaseModel):
+class TaskQueueRequest(BaseModel):
     file_url: List[HttpUrl] | HttpUrl  # Đảm bảo URL hợp lệ
     transaction_id: str
+    use_gpt: bool = True
     callback_url: HttpUrl # Đảm bảo webhook trả về hợp lệ
-    metadata: Optional[Dict] = None  # Tùy chọn, có thể chứa bất kỳ dữ liệu nào
+    metadata: Optional[Dict] = Field(default_factory=lambda: {"json_field": None})
+
+class OCRRequest(BaseModel):
+    file_url: List[HttpUrl] | HttpUrl  # Đảm bảo URL hợp lệ
+    use_gpt: bool = True
+    metadata: Optional[Dict]
 
 # --- 1. Metric đếm tổng số request HTTP
 REQUEST_COUNT = Counter("http_requests_total", "Total HTTP requests")
@@ -160,7 +168,7 @@ def publish_message_extract_cv(message):
         raise HTTPException(status_code=500, detail="Failed to submit task Extract CV")
 
 @app.post("/submit_ocr")
-async def submit_task_ocr(request: TaskRequest):
+async def submit_task_ocr(request: TaskQueueRequest):
     """API nhận request và đẩy task vào RabbitMQ"""
     if request.callback_url:
         if not is_valid_webhook(str(request.callback_url)):
@@ -176,6 +184,7 @@ async def submit_task_ocr(request: TaskRequest):
         "task_id": task_id,
         "file_url": file_url,
         "transaction_id": request.transaction_id,
+        "use_gpt": request.use_gpt,
         "callback_url": str(request.callback_url),
         "metadata": request.metadata if request.metadata else {}
     }
@@ -190,7 +199,7 @@ async def submit_task_ocr(request: TaskRequest):
     }
 
 @app.post("/extract_cv")
-async def extract_cv_task(request: TaskRequest):
+async def extract_cv_task(request: TaskQueueRequest):
     """API nhận request và đẩy task vào RabbitMQ"""
     if request.callback_url:
         if not is_valid_webhook(str(request.callback_url)):
@@ -199,13 +208,14 @@ async def extract_cv_task(request: TaskRequest):
     task_id = str(uuid.uuid4())
     file_url = request.file_url
     if isinstance(file_url, HttpUrl):
-        file_url = str(file_url)
+        file_url = [str(file_url)]
     if isinstance(file_url, List):
-        file_url = str(file_url[0])
+        file_url = [str(url) for url in file_url]
     message = {
         "task_id": task_id,
         "file_url": file_url,
         "transaction_id": request.transaction_id,
+        "use_gpt": request.use_gpt,
         "callback_url": str(request.callback_url),
         "metadata": request.metadata if request.metadata else {}
     }
@@ -219,3 +229,75 @@ async def extract_cv_task(request: TaskRequest):
         "transaction_id": request.transaction_id
     }
 
+
+@app.post("/ocr_no_queue")
+async def task_ocr_no_queue(request: OCRRequest):
+    """API nhận request và trả về kết quả"""
+    logging.info(f"== TASK MESSAGE NO QUEUE ==\n{request}")
+
+    task_id = str(uuid.uuid4())
+
+    file_url = request.file_url
+    if isinstance(file_url, HttpUrl):
+        lst_file_url = [str(file_url)]
+    if isinstance(file_url, List):
+        lst_file_url = [str(url) for url in file_url]
+    
+    use_gpt = request.use_gpt
+    metadata = request.metadata
+
+    # đáng lẽ nó phải là list file, mỗi file tương ứng 1 dict, mỗi dict có chứa is error, message, content
+    result_ocr = []
+    for url_idx, file_url in enumerate(lst_file_url):
+        logging.info(f"📂 Processing file: {file_url}")
+
+        # 1. Tải file từ URL
+        file_path = download_file(file_url)
+        if not file_path:
+            error_msg = f"Failed to download file {file_url}"
+            logging.error(f"❌ {error_msg}")
+            result_ocr.append({
+                "error": True,
+                "message": error_msg,
+                "content": ""
+            })
+            continue
+
+        logging.info(f"✅ Done download file: {file_url}")
+        # 2. Validate file
+        is_valid, error_msg = is_valid_file(file_path)
+        if not is_valid:
+            error_msg = f"Valid failed: {file_url}, error_msg {error_msg}"
+            logging.error(f"❌ {error_msg}")
+            result_ocr.append({
+                "error": True,
+                "message": error_msg,
+                "content": ""
+            })
+            # Xóa đường dẫn file
+            if os.path.exists(file_path):
+                os.remove(file_path)
+                logging.info(f"✅ Deleted file: {file_path}")
+            else:
+                logging.info(f"❌ Not found path to delete: {file_path}")
+            continue
+
+        # 3. Xử lý OCR & Gửi vào PAGE_QUEUE
+        logging.info(f"🔍 Running OCR for: {file_path}")
+        text_file, time_ocr, base64_avatars = await ocr(file_path, use_gpt)
+        logging.info(f"🔍 Time_ocr: {time_ocr}")
+
+        result_ocr.append({
+            "error": False,
+            "message": "OCR success",
+            "content": text_file
+        })
+
+        # Xóa đường dẫn file
+        if os.path.exists(file_path):
+            os.remove(file_path)
+            logging.info(f"✅ Deleted file: {file_path}")
+        else:
+            logging.info(f"❌ Not found path to delete: {file_path}")
+
+    return result_ocr
