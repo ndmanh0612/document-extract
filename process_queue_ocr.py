@@ -15,7 +15,7 @@ import logging
 import asyncio
 import os
 from utils import download_file, is_valid_file, send_to_webhook
-from ocr_processor import process_ocr
+from ocr_processor import ocr_with_queue
 from dotenv import load_dotenv
 
 # Load biến môi trường
@@ -54,6 +54,7 @@ def process_task(ch, method, properties, body):
     lst_file_url = message["file_url"]
     transaction_id = message["transaction_id"]
     callback_url = message["callback_url"]  # URL webhook
+    use_gpt = message["use_gpt"]
     metadata = message.get("metadata", {})
     total_url = len(lst_file_url) # Tổng số url được upload
     total_progress = 0 # Phần trăm tiến độ hoàn thành OCR (0 --> 1)
@@ -171,7 +172,7 @@ def process_task(ch, method, properties, body):
             "lst_url": lst_url,
             "metadata": metadata
         }
-        pages, time_ocr, push_page_queue = asyncio.get_event_loop().run_until_complete(process_ocr(file_path, metadata_to_hook))
+        pages, time_ocr, push_page_queue = asyncio.get_event_loop().run_until_complete(ocr_with_queue(file_path, use_gpt, metadata_to_hook))
         logging.info(f"🔍 Time_ocr: {time_ocr}")
 
         # Xóa đường dẫn file
