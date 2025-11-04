@@ -92,17 +92,6 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None):
     base64_avatars = []
     total_page = len(images)
 
-    if mode_use == "ocr":
-        transaction_id = metadata["transaction_id"]
-        file_url = metadata["file_url"]
-        callback_url = metadata["callback_url"]
-        url_idx = metadata["url_idx"]
-        total_url = metadata["total_url"]
-        total_progress = metadata["total_progress"]
-        no_failed = metadata["no_failed"]
-        lst_url = metadata["lst_url"]
-        metadata = metadata["metadata"]
-
     for batch_id, batch in enumerate(image_batches):
         img_list_np = [np.array(img) for img in batch]
 
@@ -195,7 +184,7 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None):
                     page_tables,
                 )
             except:
-                logging.error(f"❌ Xử lý lỗi batch {batch_id} của url_idx {url_idx}")
+                logging.error(f"❌ Xử lý lỗi batch {batch_id}")
                 return [], []
 
             full_text.extend(full_text_batch)
@@ -281,7 +270,7 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None):
                         full_text_batch[id] = results["gpt_texts"][id_gpt]
                         id_gpt += 1
             except:
-                logging.error(f"❌ Xử lý lỗi batch {batch_id} của url_idx {url_idx}")
+                logging.error(f"❌ Xử lý lỗi batch {batch_id}")
                 return [], []
 
 
@@ -290,6 +279,15 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata=None):
 
         # Nếu là ocr thì bắn sang page_queue từng batch
         if mode_use == "ocr":
+            transaction_id = metadata["transaction_id"]
+            file_url = metadata["file_url"]
+            callback_url = metadata["callback_url"]
+            url_idx = metadata["url_idx"]
+            total_url = metadata["total_url"]
+            total_progress = metadata["total_progress"]
+            no_failed = metadata["no_failed"]
+            lst_url = metadata["lst_url"]
+            metadata = metadata["metadata"]
             connection = get_rabbitmq_connection()
             channel = connection.channel()
             channel.queue_declare(queue=PAGE_QUEUE, durable=True)

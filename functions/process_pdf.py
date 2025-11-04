@@ -42,7 +42,7 @@ def get_rabbitmq_connection():
     )
     return pika.BlockingConnection(params)
 
-def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None):
+def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata_to_hook=None):
     """Trích xuất nội dung pdf text
 
     Parameters
@@ -51,7 +51,7 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
         đường dẫn file pdf
     mode_use : str (cv hoặc ocr)
         nếu là ocr thì trả về queue theo batch
-    metadata : dict
+    metadata_to_hook : dict
         các tham số để gửi về page_quere
     url_idx : int
         thứ tự url trong list url
@@ -86,17 +86,6 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
     full_text = []
     base64_avatars = []
     total_page = len(images)
-
-    if mode_use == "ocr":
-        transaction_id = metadata["transaction_id"]
-        file_url = metadata["file_url"]
-        callback_url = metadata["callback_url"]
-        url_idx = metadata["url_idx"]
-        total_url = metadata["total_url"]
-        total_progress = metadata["total_progress"]
-        no_failed = metadata["no_failed"]
-        lst_url = metadata["lst_url"]
-        metadata = metadata["metadata"]
 
     for batch_id, batch in enumerate(image_batches):
         try:
@@ -154,7 +143,7 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
                 text_pages, batch, list_tables_page, list_layout_page
             )
         except Exception as e:
-            logging.error(f"❌ Xử lý lỗi batch {batch_id} của url_idx {url_idx}")
+            logging.error(f"❌ Xử lý lỗi batch {batch_id} của url_idx {pdf_path}")
             logging.error(str(e))
             return [], []
 
@@ -166,6 +155,16 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata=None
 
         # Nếu là ocr thì bắn sang page_queue từng batch
         if mode_use == "ocr":
+            transaction_id = metadata_to_hook["transaction_id"]
+            file_url = metadata_to_hook["file_url"]
+            callback_url = metadata_to_hook["callback_url"]
+            url_idx = metadata_to_hook["url_idx"]
+            total_url = metadata_to_hook["total_url"]
+            total_progress = metadata_to_hook["total_progress"]
+            no_failed = metadata_to_hook["no_failed"]
+            lst_url = metadata_to_hook["lst_url"]
+            metadata = metadata_to_hook["metadata"]
+
             connection = get_rabbitmq_connection()
             channel = connection.channel()
             channel.queue_declare(queue=PAGE_QUEUE, durable=True)

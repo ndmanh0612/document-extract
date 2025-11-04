@@ -7,22 +7,49 @@ from functions.process_odt import parse_odt
 from functions.process_powerpoint import parse_ppt_and_pptx, llm_read_pptx
 from functions.process_pdf import process_pdf_text
 from functions.process_image import infer_ocr
+import regex as re
 import time
 import fitz
 import logging
 import os
 
-def valid_pdf(file_path):
+def detect_text_meaningful(text, char_threshold=0.2, avg_word_len_threshold=10, printable_ratio_threshold=0.9):
+    # Character-level
+    allowed = re.compile(r"[\p{L}\p{N}\p{P}\s]", re.UNICODE)
+    clean_text = re.sub(allowed, "", text)
+    weird_ratio = len(clean_text) / max(len(text), 1)
+
+    # Avg word length
+    words = text.split()
+    avg_word_len = len(text) / max(len(words), 1)
+
+    # Printable ratio
+    printable_ratio = sum(ch.isprintable() for ch in text) / max(len(text),1)
+
+    char_ok = weird_ratio < char_threshold # kiểm tra tỷ lệ ký tự lạ
+    avg_len_ok = avg_word_len < avg_word_len_threshold # kiểm tra độ dài trung bình 1 từ
+    printable_ok = printable_ratio > printable_ratio_threshold # kiếm tra số ký tự in ra được
+
+    is_meaningful = char_ok and avg_len_ok and printable_ok
+    return is_meaningful, {
+        "weird_ratio": weird_ratio,
+        "avg_word_len": avg_word_len,
+        "printable_ratio": printable_ratio
+    }
+
+def valid_pdf(file_path, word_count_threshold=150):
     doc = fitz.open(file_path)
     total_text = ""
     
     for page in doc:
         text = page.get_text()
         total_text += text + " "
-    
-    word_count = len(total_text.strip().split())
 
-    if word_count < 150:
+    is_meaningful, matrix = detect_text_meaningful(total_text)
+    word_count = len(total_text.strip().split())
+    logging.info(f"VALID PDF TEXT:\nWord_count: {word_count}\nMatrix: {matrix}")
+
+    if word_count < word_count_threshold or not is_meaningful:
         return False
     return True
 
@@ -43,7 +70,7 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata)
         is_pdf_text = valid_pdf(file_path)
         logging.info(f"✅ VALID PDF DONE, PDF_TEXT: {is_pdf_text}")
         if is_pdf_text:
-            full_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size, mode_use=mode_use, metadata=metadata)
+            full_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size, mode_use=mode_use, metadata_to_hook=metadata)
         else:
             docs = DocumentFile.from_pdf(file_path)
             if docs is None:

@@ -233,7 +233,7 @@ def post_process_pdf_text(text_pages, images, list_tables_page, list_layout_page
                     text_area = text_bbox.area
                     intersection_area = table_bbox.intersection(text_bbox).area
 
-                    if intersection_area / text_area >= 0.5:
+                    if text_area > 0 and intersection_area / text_area >= 0.5:
                         text_table.append(text)
                         text_position.append(position)
                         visited[text] = False
