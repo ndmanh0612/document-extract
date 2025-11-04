@@ -76,9 +76,8 @@ PROMPT_EXTRACT_DYNAMIC_FIELD = """Bạn là một chuyên gia trong việc phân
     
 5. Trích xuất nội dung thông tin các trường và trả kết quả theo template:
     - Từ cấu trúc Template và thông tin các trường cần bóc tách đã được xác định ở bước trước, trích xuất thông tin và trả về kết quả theo đúng Template:
-        + Với trường không có "type" là "arr" thì BẮT BUỘC trả về {{"tên title": "nội dung trích xuất"}}
-        + Ví dụ một trường cần trích xuất như sau: {{"title": "ho_ten", "description": "", "type": "name"}}, thì PHẢI trả về {{"ho_ten": "thông tin trích xuất được"}}
-        + Với trường có "type" là "arr" thì BẮT BUỘC trả về {{"tên title": [nội dung từng phần tử]}}
+        + Với trường không có "type" là "arr" thì BẮT BUỘC trả về {{"title": tên trường, "description": mô tả của trường, "type": định dạng dữ liệu kiểu của trường, "value": "nội dung trích xuất"}}
+        + Với trường có "type" là "arr" thì BẮT BUỘC trả về {{"title": tên trường, "description": mô tả của trường, "type": định dạng dữ liệu kiểu của trường, "value": [nội dung từng phần tử]}}
     - Trích xuất nội dung tương ứng với từng trường, khi nhiều trường có cùng kiểu dữ liệu "type" thì hãy sử dụng "description" để hiểu ngữ cảnh và tìm thông tin đúng, đảm bảo phân biệt chính xác.
         + Ví dụ: Tên của ứng viên có "type" là "name", tên của người giới thiệu cũng có "type" là "name" thì BẮT BUỘC PHẢI dựa vào "title" và "description", nếu không có "description" thì PHẢI dựa vào ngữ cảnh thông tin xung quanh để phân biệt và trích xuất đúng tên.
         + Làm tương tự với các "type" khác, ví dụ "phone", "email".
@@ -102,7 +101,7 @@ LƯU Ý:
    + Định dạng email
    + Từ không có ý nghĩa do nhận diện OCR các icon
    + Từ viết sai chính tả, dấu câu do nhận diện sai trong quá trình OCR hoặc nội dung văn bản gốc sai chính tả.
-- Tất cả các trường không trích xuất được thông tin thì sẽ để giá trị mặc định là chuỗi rỗng ''.
+- Tất cả các trường không trích xuất được thông tin thì sẽ để giá trị mặc định là chuỗi rỗng "".
 """
 
 

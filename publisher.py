@@ -10,6 +10,10 @@ from pydantic import BaseModel, HttpUrl, Field
 from requests.exceptions import RequestException
 from typing import Optional, Dict, List
 from dotenv import load_dotenv  # Load ENV
+# from utils import download_file, is_valid_file
+# from functions.call_gpt import call_llm
+from fastapi.encoders import jsonable_encoder
+# from ocr_processor import ocr
 from urllib.parse import urlparse
 # from utils import download_file, is_valid_file, send_to_webhook
 # from ocr_processor import ocr
@@ -41,13 +45,22 @@ app = FastAPI()
 class TaskQueueRequest(BaseModel):
     file_url: List[HttpUrl] | HttpUrl  # Đảm bảo URL hợp lệ
     transaction_id: str
-    use_gpt: bool = True
+    use_gpt: bool = False
     callback_url: HttpUrl # Đảm bảo webhook trả về hợp lệ
     metadata: Optional[Dict] = Field(default_factory=lambda: {"json_field": None})
 
+
+class TaskExtractRequest(BaseModel):
+    file_url: List[HttpUrl] | List[List[HttpUrl]]  # Đảm bảo URL hợp lệ
+    transaction_id: str
+    use_gpt: bool = False
+    callback_url: HttpUrl # Đảm bảo webhook trả về hợp lệ
+    metadata: Optional[Dict] = Field(default_factory=lambda: {"json_field": None})
+
+
 class OCRRequest(BaseModel):
     file_url: List[HttpUrl] | HttpUrl  # Đảm bảo URL hợp lệ
-    use_gpt: bool = True
+    use_gpt: bool = False
     metadata: Optional[Dict]
 
 # --- 1. Metric đếm tổng số request HTTP
@@ -199,7 +212,7 @@ async def submit_task_ocr(request: TaskQueueRequest):
     }
 
 @app.post("/extract_cv")
-async def extract_cv_task(request: TaskQueueRequest):
+async def extract_cv_task(request: TaskExtractRequest):
     """API nhận request và đẩy task vào RabbitMQ"""
     if request.callback_url:
         if not is_valid_webhook(str(request.callback_url)):
@@ -209,8 +222,12 @@ async def extract_cv_task(request: TaskQueueRequest):
     file_url = request.file_url
     if isinstance(file_url, HttpUrl):
         file_url = [str(file_url)]
-    if isinstance(file_url, List):
-        file_url = [str(url) for url in file_url]
+    elif isinstance(file_url, list):
+        file_url = [
+            [str(u) for u in sublist] if isinstance(sublist, list) else str(sublist)
+            for sublist in file_url
+        ]
+
     message = {
         "task_id": task_id,
         "file_url": file_url,
@@ -219,6 +236,8 @@ async def extract_cv_task(request: TaskQueueRequest):
         "callback_url": str(request.callback_url),
         "metadata": request.metadata if request.metadata else {}
     }
+
+    message = jsonable_encoder(message)
     
     logging.info(f"Task message: {message}")
     publish_message_extract_cv(message)
