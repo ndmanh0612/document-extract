@@ -87,7 +87,7 @@ def convert_to_pdf(file_path):
         return None
 
 
-def llm_read_pptx(file_path, metadata):
+def llm_read_pptx(file_path, metadata_to_hook):
     pdf_target_path = convert_to_pdf(file_path)
     if pdf_target_path is None:
         full_text = parse_ppt_and_pptx(pdf_target_path)
@@ -109,17 +109,6 @@ def llm_read_pptx(file_path, metadata):
     num_pages = len(doc)
     results = []
 
-    if metadata is not None:
-        transaction_id = metadata["transaction_id"]
-        file_url = metadata["file_url"]
-        callback_url = metadata["callback_url"]
-        url_idx = metadata["url_idx"]
-        total_url = metadata["total_url"]
-        total_progress = metadata["total_progress"]
-        no_failed = metadata["no_failed"]
-        lst_url = metadata["lst_url"]
-        metadata = metadata["metadata"]
-
     for page_number in range(num_pages):
         s_time = time.time()
         page = doc.load_page(page_number)
@@ -137,7 +126,16 @@ def llm_read_pptx(file_path, metadata):
                 logging.info(f"LLM đọc xong trang {page_number}, time: {round(time.time() - s_time, 2)}")
                 s_time = time.time()
 
-                if metadata is not None:
+                if metadata_to_hook is not None:
+                    transaction_id = metadata_to_hook["transaction_id"]
+                    file_url = metadata_to_hook["file_url"]
+                    callback_url = metadata_to_hook["callback_url"]
+                    url_idx = metadata_to_hook["url_idx"]
+                    total_url = metadata_to_hook["total_url"]
+                    total_progress = metadata_to_hook["total_progress"]
+                    no_failed = metadata_to_hook["no_failed"]
+                    lst_url = metadata_to_hook["lst_url"]
+                    metadata = metadata_to_hook["metadata"]
                     connection = get_rabbitmq_connection()
                     channel = connection.channel()
                     channel.queue_declare(queue=PAGE_QUEUE, durable=True)
