@@ -54,70 +54,75 @@ def valid_pdf(file_path, word_count_threshold=150):
     return True
 
 
-async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata):
-    s_time = time.time()
-    full_text = []
-    base64_avatars = []
-    push_page_queue = False
+async def run_ocr(file_path, batch_size, use_gpt, file_name, mode_use, metadata_to_hook):
+    try:
+        s_time = time.time()
+        full_text = []
+        base64_avatars = []
+        push_page_queue = False
 
-    _, ext = os.path.splitext(file_name)   # ext = ".docx"
-    ext = ext.lower()
+        _, ext = os.path.splitext(file_name)   # ext = ".docx"
+        ext = ext.lower()
 
-    logging.info(f"============================== START RUN OCR =============================")
+        logging.info(f"============================== START RUN OCR =============================")
 
-    # ======== XỬ LÝ FILE PDF ==========
-    if ext in [".pdf"]:
-        is_pdf_text = valid_pdf(file_path)
-        logging.info(f"✅ VALID PDF DONE, PDF_TEXT: {is_pdf_text}")
-        if is_pdf_text:
-            full_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size, mode_use=mode_use, metadata_to_hook=metadata)
-        else:
-            docs = DocumentFile.from_pdf(file_path)
-            if docs is None:
-                logging.error("❌ Lỗi Doctr đọc file pdf")
+        # ======== XỬ LÝ FILE PDF ==========
+        if ext in [".pdf"]:
+            is_pdf_text = valid_pdf(file_path)
+            logging.info(f"✅ VALID PDF DONE, PDF_TEXT: {is_pdf_text}")
+            if is_pdf_text:
+                full_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size, mode_use=mode_use, metadata_to_hook=metadata_to_hook)
+            else:
+                docs = DocumentFile.from_pdf(file_path)
+                if docs is None:
+                    logging.error("❌ Lỗi Doctr đọc file pdf")
+                    return [], 0, [], False
+                logging.info(f"✅ DONE CONVERT TO IMAGE NUMPY AND START OCR PDF SCAN")
+                images = [Image.fromarray(doc) for doc in docs]
+                full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata_to_hook=metadata_to_hook)
+                if len(images) != len(full_text):
+                    logging.error(f"❌ Danh sách trang text và danh sách ảnh không bằng nhau")
+                    return [], 0, [], False
+            push_page_queue = True
+
+        # ======== XỬ LÝ FILE IMAGE ==========
+        elif ext in [".png", ".jpg", ".jpeg"]:
+            doc = DocumentFile.from_images(file_path)
+            if doc is None:
+                logging.error("❌ Lỗi Doctr đọc file ảnh")
                 return [], 0, [], False
-            logging.info(f"✅ DONE CONVERT TO IMAGE NUMPY AND START OCR PDF SCAN")
-            images = [Image.fromarray(doc) for doc in docs]
-            full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata=metadata)
+            images = [Image.fromarray(doc[0])]
+            full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata_to_hook=metadata_to_hook)
             if len(images) != len(full_text):
                 logging.error(f"❌ Danh sách trang text và danh sách ảnh không bằng nhau")
                 return [], 0, [], False
-        push_page_queue = True
+            push_page_queue = True
 
-    # ======== XỬ LÝ FILE IMAGE ==========
-    elif ext in [".png", ".jpg", ".jpeg"]:
-        doc = DocumentFile.from_images(file_path)
-        if doc is None:
-            logging.error("❌ Lỗi Doctr đọc file ảnh")
-            return [], 0, [], False
-        images = [Image.fromarray(doc[0])]
-        full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, mode_use=mode_use, metadata=metadata)
-        if len(images) != len(full_text):
-            logging.error(f"❌ Danh sách trang text và danh sách ảnh không bằng nhau")
-            return [], 0, [], False
-        push_page_queue = True
+        # ======== XỬ LÝ FILE DOC ==========
+        elif ext in [".doc", ".docx"]:
+            full_text = parse_doc_and_docx(file_path)
 
-    # ======== XỬ LÝ FILE DOC ==========
-    elif ext in [".doc", ".docx"]:
-        full_text = parse_doc_and_docx(file_path)
+        # ======== XỬ LÝ FILE EXCEL ==========
+        elif ext in [".xlsx", ".xls", ".ods"]:
+            full_text = parse_excel(file_path)
 
-    # ======== XỬ LÝ FILE EXCEL ==========
-    elif ext in [".xlsx", ".xls", ".ods"]:
-        full_text = parse_excel(file_path)
+        # ======== XỬ LÝ FILE POWERPOINT ==========
+        elif ext in [".ppt", ".pptx"]:
+            full_text, push_page_queue = llm_read_pptx(file_path, metadata_to_hook)
 
-    # ======== XỬ LÝ FILE POWERPOINT ==========
-    elif ext in [".ppt", ".pptx"]:
-        full_text, push_page_queue = llm_read_pptx(file_path, metadata)
+        # ======== XỬ LÝ FILE EPUB ==========
+        elif ext in [".epub"]:
+            full_text = parse_epub(file_path)
 
-    # ======== XỬ LÝ FILE EPUB ==========
-    elif ext in [".epub"]:
-        full_text = parse_epub(file_path)
+        # ======== XỬ LÝ FILE ODT ==========
+        elif ext in [".odt"]:
+            full_text = parse_odt(file_path)
 
-    # ======== XỬ LÝ FILE ODT ==========
-    elif ext in [".odt"]:
-        full_text = parse_odt(file_path)
+        time_ocr = round(time.time() - s_time, 2)
 
-    time_ocr = round(time.time() - s_time, 2)
+    except Exception as e:
+        logging.error(f"❌ ERROR OCR: {e}")
+        return [], 0, [], False
 
     return full_text, time_ocr, base64_avatars, push_page_queue
 

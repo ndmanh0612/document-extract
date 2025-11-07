@@ -16,7 +16,7 @@ async def ocr_with_queue(file_path, use_gpt, metadata_to_hook):
         use_gpt=use_gpt, 
         file_name=file_name,
         mode_use="ocr",
-        metadata=metadata_to_hook
+        metadata_to_hook=metadata_to_hook
     )
 
     return text_pages, time_ocr, push_page_queue
@@ -32,7 +32,7 @@ async def ocr(file_path, use_gpt):
         use_gpt=use_gpt, 
         file_name=file_name,
         mode_use="cv",
-        metadata=None
+        metadata_to_hook=None
     )
     text_string = ""
     for page in text_pages:
