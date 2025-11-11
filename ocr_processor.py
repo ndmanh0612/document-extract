@@ -1,10 +1,5 @@
-import aiofiles
-import asyncio
-import json
-import logging
 from pathlib import Path
 from functions.utils import run_ocr
-from functions.call_gpt import gemini_extract_field, process_dynamic_field
 
 async def ocr_with_queue(file_path, use_gpt, metadata_to_hook):
     """Xử lý OCR trên file, trả về danh sách các trang và gửi kết quả từng file về webhook theo metadata"""
@@ -12,7 +7,7 @@ async def ocr_with_queue(file_path, use_gpt, metadata_to_hook):
     file_name = Path(file_path).name
     text_pages, time_ocr, base64_avatars, push_page_queue = await run_ocr(
         str(file_path),
-        batch_size=32,
+        batch_size=16,
         use_gpt=use_gpt, 
         file_name=file_name,
         mode_use="ocr",
@@ -28,7 +23,7 @@ async def ocr(file_path, use_gpt):
     file_name = Path(file_path).name
     text_pages, time_ocr, base64_avatars, push_page_queue = await run_ocr(
         str(file_path),
-        batch_size=32,
+        batch_size=16,
         use_gpt=use_gpt, 
         file_name=file_name,
         mode_use="cv",
