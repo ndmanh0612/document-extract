@@ -47,15 +47,15 @@ def process_message(ch, method, properties, body, wait_until, worker_id, from_rp
 # def process_llm_cv(ch, method, properties, body, worker_id):
     # ch.basic_ack(delivery_tag=method.delivery_tag)
     """Gửi nội dung trích xuất từng file qua webhook và xử lý retry nếu thất bại"""
-    message = json.loads(body)
-    transaction_id = message["transaction_id"]
-    file_url = message["file_url"]
-    callback_url = message["callback_url"]
-    status = message["status"]
-    result_ocr = message["result_ocr"]
-    result_extract = message['result_extract']
-    metadata = message["metadata"]
-    message = message["message"]
+    message_queue = json.loads(body)
+    transaction_id = message_queue["transaction_id"]
+    file_url = message_queue["file_url"]
+    callback_url = message_queue["callback_url"]
+    status = message_queue["status"]
+    result_ocr = message_queue["result_ocr"]
+    result_extract = message_queue['result_extract']
+    metadata = message_queue["metadata"]
+    message = message_queue["message"]
 
     tokens_in = 0
     tokens_out = 0

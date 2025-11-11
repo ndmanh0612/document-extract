@@ -35,19 +35,19 @@ def get_rabbitmq_connection():
 def process_page(ch, method, properties, body):
     ch.basic_ack(delivery_tag=method.delivery_tag)
     """Gửi từng trang qua webhook và xử lý retry nếu thất bại"""
-    message = json.loads(body)
-    transaction_id = message["transaction_id"]
-    file_url = message["file_url"]
-    url_idx = message['url_idx']
-    total_url = message['total_url']
-    status = message["status"]
-    total_progress = message["total_progress"]
-    page_number = message["page_number"]
-    text = message["text"]
-    callback_url = message["callback_url"]
-    metadata = message["metadata"]
-    status_last_msg = message.get("status_last_msg", {})
-    message = message["message"]
+    message_queue = json.loads(body)
+    transaction_id = message_queue["transaction_id"]
+    file_url = message_queue["file_url"]
+    url_idx = message_queue['url_idx']
+    total_url = message_queue['total_url']
+    status = message_queue["status"]
+    total_progress = message_queue["total_progress"]
+    page_number = message_queue["page_number"]
+    text = message_queue["text"]
+    callback_url = message_queue["callback_url"]
+    metadata = message_queue["metadata"]
+    status_last_msg = message_queue.get("status_last_msg", {})
+    message = message_queue["message"]
 
 
     logging.info(f"📤 Sending page {page_number} to webhook for url {file_url} transaction {transaction_id}")
