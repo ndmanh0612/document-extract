@@ -70,7 +70,7 @@ def replace_datetime(obj, list_key_dates, list_key_daterange):
     if isinstance(obj, dict):
         for key in obj:
             if key in list_key_dates:
-                obj[key] = parse_date(obj[key])
+                obj[key] = parse_date(obj[key].get("value", ""))
             elif key in list_key_daterange:
                 obj[key] = parse_daterange(obj[key])
             else:
