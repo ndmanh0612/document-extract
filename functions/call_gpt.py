@@ -24,7 +24,7 @@ api_key = os.getenv('OPENAI_API_KEY')
 client = OpenAI(api_key=api_key)
 
 genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-model_gemini = genai.GenerativeModel("gemini-2.0-flash")
+model_gemini = genai.GenerativeModel("gemini-2.5-flash")
 
 DEFAULT_PARSE_IMAGE_SYSTEM_PROMT = r"""You are an AI assistant that processes images. Your task is to transcribe the content from the image into markdown format.
 
@@ -488,9 +488,12 @@ def call_llm(text_ocr, json_field, base64_avatars, use_model):
     elif use_model == "gemini":
         result_extract, tokens_in, tokens_out, time_llm, use_model = gemini_extract_field(text_ocr, json_field, json_type)
 
-    replace_avatar_keys(result_extract, list_key_avatar, base64_avatars)
-
-    replace_datetime(result_extract, list_key_dates, list_key_daterange)
+    try:
+        replace_avatar_keys(result_extract, list_key_avatar, base64_avatars)
+        replace_datetime(result_extract, list_key_dates, list_key_daterange)
+    except Exception as e:
+        logging.error(f"❌ ERROR extract: {e}")
+        pass
     
     return result_extract, tokens_in, tokens_out, time_llm, use_model
 
