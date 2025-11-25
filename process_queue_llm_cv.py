@@ -44,8 +44,6 @@ def get_next_message(channel, queue_name):
     return method, properties, body
 
 def process_message(ch, method, properties, body, wait_until, worker_id, from_rpm=False):
-# def process_llm_cv(ch, method, properties, body, worker_id):
-    # ch.basic_ack(delivery_tag=method.delivery_tag)
     """Gửi nội dung trích xuất từng file qua webhook và xử lý retry nếu thất bại"""
     message_queue = json.loads(body)
     transaction_id = message_queue["transaction_id"]
@@ -76,7 +74,7 @@ def process_message(ch, method, properties, body, wait_until, worker_id, from_rp
 
     
     if status == "success":
-        json_field = metadata["json_field"]
+        json_field = metadata.get("json_field", {})
         base64_avatars = metadata.get("base64_avatars", [])
         result_extract, tokens_in, tokens_out, time_llm, use_model = call_llm(result_ocr, json_field, base64_avatars, use_model)
 
@@ -173,12 +171,6 @@ def start_consumer(worker_id, wait_until):
     channel.queue_declare(queue=RPM_QUEUE, durable=True)
     channel.basic_qos(prefetch_count=1)
 
-    # def wrapped_callback(ch, method, properties, body):
-    #     process_llm_cv(ch, method, properties, body, worker_id)
-
-    # channel.basic_consume(queue=LLM_CV_QUEUE, on_message_callback=wrapped_callback)
-    # logging.info(f"🚀 [Consumer {worker_id}] Waiting for messages...")
-    # channel.start_consuming()
     logging.info(f"🚀 [Worker {worker_id}] Ready")
 
     while True:

@@ -5,11 +5,10 @@ import subprocess
 import logging
 import pika
 import json
-import google.generativeai as genai
+from google import genai
 from pptx import Presentation
 
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-model_gemini = genai.GenerativeModel("gemini-2.0-flash")
+client_gemini = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
 logging.basicConfig(level=logging.INFO)
 
@@ -50,12 +49,25 @@ PROMPT_PARSE_PDF = """Bạn là một chuyên gia trong việc đọc nội dung
     + Cấm tóm tắt nội dung, CHỈ được format trả về cho dễ đọc, dễ hiểu.
 """
 
-def chat_gemini(file_data, file_type, model=model_gemini):   
+def chat_gemini(file_data, file_type, client_gemini=client_gemini):   
     try:
-        response = model.generate_content(
+        response = client_gemini.models.generate_content(
+            model="gemini-2.5-flash",
             contents=[
-                {"mime_type": file_type, "data": file_data},
-                {"text": PROMPT_PARSE_PDF}
+                {
+                    "role": "user",
+                    "parts": [
+                        {
+                            "inline_data": {
+                                "mime_type": file_type,
+                                "data": file_data
+                            }
+                        },
+                        {
+                            "text": PROMPT_PARSE_PDF
+                        }
+                    ]
+                }
             ]
         )
         return response.text
@@ -92,18 +104,6 @@ def llm_read_pptx(file_path, metadata_to_hook):
     if pdf_target_path is None:
         full_text = parse_ppt_and_pptx(pdf_target_path)
         return full_text, False
-    
-    # docs = DocumentFile.from_pdf(pdf_target_path)
-    # if docs is None:
-    #     logging.error("❌ Lỗi Doctr đọc file pdf")
-    #     return [], False
-    # logging.info(f"✅ DONE CONVERT TO IMAGE NUMPY AND START OCR PDF SCAN")
-    # images = [Image.fromarray(doc) for doc in docs]
-    # full_text, base64_avatars = infer_ocr(images, batch_size=4, use_gpt=True, mode_use="ocr", metadata=metadata)
-    # if len(images) != len(full_text):
-    #     logging.error(f"❌ Danh sách trang text và danh sách ảnh không bằng nhau")
-    #     return [], False
-    # return full_text, True
 
     doc = fitz.open(pdf_target_path)
     num_pages = len(doc)
@@ -123,7 +123,6 @@ def llm_read_pptx(file_path, metadata_to_hook):
                 result_text = chat_gemini(img_bytes, file_type)
                 result_text = result_text.strip() if result_text else ""
                 results.append(result_text)
-                logging.info(f"LLM đọc xong trang {page_number}, time: {round(time.time() - s_time, 2)}")
                 s_time = time.time()
 
                 if metadata_to_hook is not None:
@@ -188,7 +187,7 @@ def llm_read_pptx(file_path, metadata_to_hook):
                         body=json.dumps(page_message),
                         properties=pika.BasicProperties(delivery_mode=2),
                     )
-                    logging.info(f"✅ Pushed page: {page_number}, transaction_id: {transaction_id} to PAGE_QUEUE")
+                    logging.info(f"✅ Pushed page: {page_number}/{num_pages}, transaction_id: {transaction_id} to PAGE_QUEUE")
 
                     connection.close()
 
@@ -209,7 +208,7 @@ def llm_read_pptx(file_path, metadata_to_hook):
 
 def convert_ppt_to_pptx(ppt_path):
     """Chuyển đổi file .ppt sang .pptx bằng LibreOffice và trả về đường dẫn file mới"""
-    output_dir = os.path.dirname(ppt_path)  # Lấy thư mục chứa file gốc
+    output_dir = os.path.dirname(ppt_path)
 
     try:
         subprocess.run(
