@@ -111,8 +111,8 @@ def process_file(file_url, message):
     
     # 3. Validate danh sách các trường cần bóc tách
     json_field = metadata.get("json_field", {})
-    if not isinstance(json_field, list) or not all(isinstance(item, dict) for item in json_field):
-        error_msg = "Danh sách các trường trích xuất không hợp lệ"
+    if not isinstance(json_field, dict):
+        error_msg = "Định dạng các trường thông tin trích xuất không hợp lệ"
         logging.error(f"❌ {error_msg}")
         connection = get_rabbitmq_connection()
         channel = connection.channel()
