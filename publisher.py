@@ -175,14 +175,20 @@ def publish_message_extract_cv(message):
         raise HTTPException(status_code=500, detail="Failed to submit task Extract CV")
 
 @app.post("/submit_ocr")
-async def submit_task_ocr(request: TaskQueueRequest):
+async def submit_task_ocr(item: TaskQueueRequest, request: Request):
     """API nhận request và đẩy task vào RabbitMQ"""
-    if request.callback_url:
-        if not is_valid_webhook(str(request.callback_url)):
+    author_token = request.headers.get("authorization", "")
+    key_1office_token = request.headers.get("1office-token", "")
+
+    if item.callback_url:
+        if not is_valid_webhook(str(item.callback_url)):
             raise HTTPException(status_code=400, detail="❌ Callback URL is not reachable.")
     
     task_id = str(uuid.uuid4())
-    file_url = request.file_url
+    file_url = item.file_url
+    metadata = item.metadata
+    metadata["authorization"] = author_token
+    metadata["1office-token"] = key_1office_token
     if isinstance(file_url, HttpUrl):
         file_url = [str(file_url)]
     if isinstance(file_url, List):
@@ -190,10 +196,10 @@ async def submit_task_ocr(request: TaskQueueRequest):
     message = {
         "task_id": task_id,
         "file_url": file_url,
-        "transaction_id": request.transaction_id,
-        "use_gpt": request.use_gpt,
-        "callback_url": str(request.callback_url),
-        "metadata": request.metadata if request.metadata else {}
+        "transaction_id": item.transaction_id,
+        "use_gpt": item.use_gpt,
+        "callback_url": str(item.callback_url),
+        "metadata": item.metadata if item.metadata else {}
     }
     
     logging.info(f"Task message: {message}")
@@ -202,7 +208,7 @@ async def submit_task_ocr(request: TaskQueueRequest):
     return {
         "error": False,
         "message": "Task submitted OCR successfully",
-        "transaction_id": request.transaction_id
+        "transaction_id": item.transaction_id
     }
 
 @app.post("/extract_cv")

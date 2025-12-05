@@ -149,10 +149,14 @@ def is_valid_file(file):
 
 def send_to_webhook(callback_url: str, transaction_id: str, result: dict):
     try:
+        author_token = result.get("metadata", {}).get("authorization", "")
+        key_1office_token = result.get("metadata", {}).get("1office-token", "")
+        headers = {"Authorization": author_token, "1office-token": key_1office_token}
         message = {"transaction_id": transaction_id, "data": result}
         response = requests.post(
             callback_url,
             json= message,
+            headers=headers,
             timeout=60  # Timeout 10 giây để tránh treo request
         )
         response.raise_for_status()  # Bắt lỗi nếu HTTP status code >= 400
