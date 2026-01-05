@@ -67,7 +67,11 @@
             },
             "province": {
                 "type": "string",
-                "description": "Tên tỉnh hoặc tiểu bang. Nếu không có thông tin về tỉnh hoặc tiểu bang thì trả ra string rỗng."
+                "description": "Tên tỉnh, thành phố hoặc tiểu bang. Nếu không có thông tin về tỉnh, thành phố hoặc tiểu bang thì trả ra string rỗng."
+            },
+            "district": {
+                "type": "string",
+                "description": "Tên quận, huyện. Nếu không có thông tin về quận, huyện thì trả ra string rỗng."
             },
             "ward": {
                 "type": "string",

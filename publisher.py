@@ -5,7 +5,7 @@ import uuid
 import logging
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, HttpUrl, Field
-from typing import Optional, Dict, List
+from typing import Optional, Dict, List, Union
 from dotenv import load_dotenv  # Load ENV
 from utils import download_file, is_valid_file
 from fastapi.encoders import jsonable_encoder
@@ -45,7 +45,7 @@ class TaskQueueRequest(BaseModel):
 
 
 class TaskExtractRequest(BaseModel):
-    file_url: List[HttpUrl] | List[List[HttpUrl]]  # Đảm bảo URL hợp lệ
+    file_url: List[Union[HttpUrl, List[HttpUrl]]]  # Đảm bảo URL hợp lệ
     transaction_id: str
     use_gpt: bool = False
     callback_url: HttpUrl # Đảm bảo webhook trả về hợp lệ
@@ -176,7 +176,7 @@ def publish_message_extract_cv(message):
 
 @app.post("/submit_ocr")
 async def submit_task_ocr(item: TaskQueueRequest, request: Request):
-    """API nhận request và đẩy task vào RabbitMQ"""
+    """API nhận request và đẩy task vào RabbitMQ, OCR và gửi kết quả từng trang tài liệu về Page_Queue"""
     author_token = request.headers.get("authorization", "")
     key_1office_token = request.headers.get("1office-token", "")
 
@@ -193,15 +193,20 @@ async def submit_task_ocr(item: TaskQueueRequest, request: Request):
         file_url = [str(file_url)]
     if isinstance(file_url, List):
         file_url = [str(url) for url in file_url]
+
+    metadata = item.metadata if item.metadata else {}
+    if not metadata.get("mode_ocr", ""):
+        metadata["mode_ocr"] = "ocr_queue"
+    
     message = {
         "task_id": task_id,
         "file_url": file_url,
         "transaction_id": item.transaction_id,
         "use_gpt": item.use_gpt,
         "callback_url": str(item.callback_url),
-        "metadata": item.metadata if item.metadata else {}
+        "metadata": metadata,
     }
-    
+
     logging.info(f"Task message: {message}")
     publish_message_ocr(message)
     
@@ -213,7 +218,10 @@ async def submit_task_ocr(item: TaskQueueRequest, request: Request):
 
 @app.post("/extract_cv")
 async def extract_cv_task(request: TaskExtractRequest):
-    """API nhận request và đẩy task vào RabbitMQ"""
+    """API nhận request và đẩy task vào RabbitMQ, OCR và gửi nội dung file vào LLM_Queue
+    Param:
+        - mode_ocr: default là "ocr_no_queue". Nếu là "llm_extract" thì sẽ call API LLM OCR trang tài liệu đầu tiên.
+    """
     if request.callback_url:
         if not is_valid_webhook(str(request.callback_url)):
             raise HTTPException(status_code=400, detail="❌ Callback URL is not reachable.")
@@ -227,6 +235,10 @@ async def extract_cv_task(request: TaskExtractRequest):
             [str(u) for u in sublist] if isinstance(sublist, list) else str(sublist)
             for sublist in file_url
         ]
+
+    metadata = request.metadata if request.metadata else {}
+    if not metadata.get("mode_ocr", ""):
+        metadata["mode_ocr"] = "extract_infor"
 
     message = {
         "task_id": task_id,
@@ -251,10 +263,8 @@ async def extract_cv_task(request: TaskExtractRequest):
 
 @app.post("/ocr_no_queue")
 async def task_ocr_no_queue(request: OCRRequest):
-    """API nhận request và trả về kết quả"""
+    """API nhận request và trả về kết quả OCR, không sử dụng Queue"""
     logging.info(f"== TASK MESSAGE NO QUEUE ==\n{request}")
-
-    task_id = str(uuid.uuid4())
 
     file_url = request.file_url
     if isinstance(file_url, HttpUrl):
@@ -263,10 +273,12 @@ async def task_ocr_no_queue(request: OCRRequest):
         lst_file_url = [str(url) for url in file_url]
     
     use_gpt = request.use_gpt
-    metadata = request.metadata
+    metadata = request.metadata if request.metadata else {}
+    if not metadata.get("mode_ocr", ""):
+        metadata["mode_ocr"] = "ocr_no_queue"
 
     result_ocr = []
-    for url_idx, file_url in enumerate(lst_file_url):
+    for file_url in lst_file_url:
         logging.info(f"📂 Processing file: {file_url}")
 
         # 1. Tải file từ URL
@@ -302,7 +314,7 @@ async def task_ocr_no_queue(request: OCRRequest):
 
         # 3. Xử lý OCR & Gửi vào PAGE_QUEUE
         logging.info(f"🔍 Running OCR for: {file_path}")
-        text_file, time_ocr, base64_avatars = await ocr(file_path, use_gpt)
+        text_file, time_ocr, base64_avatars = await ocr(file_path, use_gpt, metadata)
         logging.info(f"🔍 Time_ocr: {time_ocr}")
 
         result_ocr.append({

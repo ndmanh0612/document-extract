@@ -55,7 +55,7 @@ def get_rabbitmq_connection():
     return pika.BlockingConnection(params)
     
 
-def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata_to_hook=None):
+def infer_ocr(images, batch_size, use_gpt=True, metadata_to_hook=None):
     """OCR xử lý danh sách ảnh
 
     Parameters
@@ -64,10 +64,10 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata_to_hook=
         danh sách ảnh cần OCR dạng PIL.Image
     use_gpt : bool
         sử dụng gpt để bóc các trang có bảng
-    mode_use : str (cv hoặc ocr)
-        nếu là ocr thì trả về queue theo batch
+    mode_ocr : str (ocr_queue, ocr_no_queue hoặc extract_infor)
+        nếu là ocr_queue thì trả về queue theo batch
     metadata_to_hook : dict
-        các tham số để gửi về page_quere
+        các tham số để gửi về page_quere nếu mode_ocr là ocr_queue
     url_idx : int
         thứ tự url trong list url
     total_url : int
@@ -91,6 +91,8 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata_to_hook=
     full_text = []
     base64_avatars = []
     total_page = len(images)
+
+    mode_ocr = metadata_to_hook.get("mode_ocr", "ocr_no_queue")
 
     for batch_id, batch in enumerate(image_batches):
         img_list_np = [np.array(img) for img in batch]
@@ -278,7 +280,7 @@ def infer_ocr(images, batch_size, use_gpt=True, mode_use="cv", metadata_to_hook=
             base64_avatars.extend(base64_avatars_batch)
 
         # Nếu là ocr thì bắn sang page_queue từng batch
-        if mode_use == "ocr":
+        if mode_ocr == "ocr_queue":
             transaction_id = metadata_to_hook["transaction_id"]
             file_url = metadata_to_hook["file_url"]
             callback_url = metadata_to_hook["callback_url"]

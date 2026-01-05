@@ -143,7 +143,7 @@ def detect_table_boxes_batch(images, y_threshold_ratio=0.2, horizontal_threshold
         print(f"Lỗi trong việc detect box text của ảnh bảng")
         raise e
 
-# def draw_boxes_on_images(images, all_boxes, output_folder="/mnt/chientm/output"):
+# def draw_boxes_on_images(images, all_boxes, output_folder=""):
 #     for i, (img, boxes) in enumerate(zip(images, all_boxes)):
 #         img_np = np.array(img.convert("RGB"))  # Chuyển PIL Image sang numpy array
 #         for (x_min, y_min, x_max, y_max) in boxes:
@@ -154,4 +154,3 @@ def detect_table_boxes_batch(images, y_threshold_ratio=0.2, horizontal_threshold
 #             print(f"Failed to save image: {output_path}")
 #         else:
 #             print(f"Saved image: {output_path}")
-

@@ -42,17 +42,17 @@ def get_rabbitmq_connection():
     )
     return pika.BlockingConnection(params)
 
-def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata_to_hook=None):
+def process_pdf_text(pdf_path, batch_size, dpi=75, metadata_to_hook=None):
     """Trích xuất nội dung pdf text
 
     Parameters
     ----------
     pdf_path : str
         đường dẫn file pdf
-    mode_use : str (cv hoặc ocr)
+    mode_ocr : str (ocr_queue, ocr_no_queue hoặc extract_infor)
         nếu là ocr thì trả về queue theo batch
     metadata_to_hook : dict
-        các tham số để gửi về page_quere
+        các tham số để gửi về page_quere nếu mode_ocr là ocr_queue
     url_idx : int
         thứ tự url trong list url
     total_url : int
@@ -68,17 +68,15 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata_to_h
     ----------
     full_text : List[str]
         nội dung của từng trang
-    is_pdf_text : bool
-        có phải pdf_text không
     base64_avatars : List[base64]
         danh sách ảnh base64
     """
-    # is_pdf_text = True
+    mode_ocr = metadata_to_hook.get("mode_ocr", "ocr_no_queue")
 
     doc = fitz.open(pdf_path)
     s_time = time.time()
     print(f"START CONVERT TO IMAGE FOR PDF TEXT")
-    images = convert_from_path(pdf_path, dpi=75, thread_count=min(8, os.cpu_count() // 2))
+    images = convert_from_path(pdf_path, dpi=dpi, thread_count=min(8, os.cpu_count() // 2))
     print(f"TIME CONVERT: {round(time.time() - s_time,2)}")
     image_batches = [images[i:i + batch_size] for i in range(0, len(images), batch_size)]
 
@@ -95,7 +93,7 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata_to_h
             )
             base64_avatars_batch = []
 
-            if mode_use == "cv":
+            if mode_ocr != "ocr_queue":
                 image_avatars = []
                 for image, list_avatar in zip(batch, list_avatar_page):
                     for avatar in list_avatar:
@@ -103,7 +101,7 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata_to_h
                         image_avatar = image.crop((x1, y1, x2, y2))
                         image_avatars.append(image_avatar)
 
-                for idx, image in enumerate(image_avatars):
+                for image in image_avatars:
                     buffer = BytesIO()
                     image.save(buffer, format="PNG")
                     img_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
@@ -126,7 +124,7 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata_to_h
                     pdf_width = page.rect.width
                     pdf_height = page.rect.height
                 
-                    for idx, block in enumerate(blocks):
+                    for block in blocks:
                         x0, y0, x1, y1, text = block[0], block[1], block[2], block[3], block[4]
                         text_page.append(text)
 
@@ -154,7 +152,7 @@ def process_pdf_text(pdf_path, batch_size, dpi=200, mode_use="cv", metadata_to_h
         base64_avatars.extend(base64_avatars_batch)
 
         # Nếu là ocr thì bắn sang page_queue từng batch
-        if mode_use == "ocr":
+        if mode_ocr == "ocr_queue":
             transaction_id = metadata_to_hook["transaction_id"]
             file_url = metadata_to_hook["file_url"]
             callback_url = metadata_to_hook["callback_url"]
