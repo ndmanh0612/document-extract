@@ -5,11 +5,11 @@
     },
     "datetime": {
         "type": "string",
-        "description": "Chuỗi string chỉ thời gian, **TUYỆT ĐỐI PHẢI** format theo định dạng `dd/mm/yyyy`. Trong trường hợp có cụm từ chỉ thời gian không xác định như `hiện tại`, `nay` thì trả về tring rỗng."
+        "description": "Chuỗi string chỉ thời gian, **TUYỆT ĐỐI PHẢI** format theo định dạng `dd/mm/yyyy`. Trong trường hợp có cụm từ chỉ thời gian không xác định như `hiện tại`, `nay` thì trả về tring rỗng. Tuyệt đối KHÔNG suy đoán hoặc sửa lỗi OCR. Nếu trong ngày, tháng, năm xuất hiện ký tự '/' hoặc có ký tự không phải số, hãy bỏ qua ký tự đó. Không được hiểu '/' là số '1'. Chỉ chấp nhận ngày, tháng, năm là các chữ số 0-9."
     },
     "daterange": {
         "type": "object",
-        "description": "Một khoảng thời gian, bắt đầu khi nào cho đến khi nào, format theo định dạng `dd/mm/yyyy`. Trong trường hợp không có thông tin về khoảng thời gian thì trả về object rỗng.",
+        "description": "Một khoảng thời gian, bắt đầu khi nào cho đến khi nào, format theo định dạng `dd/mm/yyyy`. Trong trường hợp không có thông tin về khoảng thời gian thì trả về object rỗng. Tuyệt đối KHÔNG suy đoán hoặc sửa lỗi OCR. Nếu trong ngày, tháng, năm xuất hiện ký tự '/' hoặc có ký tự không phải số, hãy bỏ qua ký tự đó. Không được hiểu '/' là số '1'. Chỉ chấp nhận ngày, tháng, năm là các chữ số 0-9.",
         "properties": {
             "from": {
                 "type": "string",
@@ -76,6 +76,10 @@
             "ward": {
                 "type": "string",
                 "description": "Tên phường, xã. Nếu không có thông tin về phường, xã thì trả ra string rỗng."
+            },
+            "address_line": {
+                "type": "string",
+                "description": "Phần địa chỉ còn lại ngoài country/province/district/ward, thường là số nhà, căn hộ, tòa nhà, khu đô thị, tên chung cư, đường, ngõ, hẻm. Giữ nguyên văn như trong ảnh/text. Nếu không có thì trả ra string rỗng."
             }
         }
     },

@@ -205,7 +205,7 @@ def process_message(ch, method, properties, body, worker_id):
         )
         count_retry += 1
         if result == "success":
-            logging.info(f"✅ [Consumer {worker_id}] Webhook success for transaction_id={transaction_id}")
+            logging.info(f"✅ [Consumer {worker_id}] Webhook success for transaction_id={transaction_id}, callback_url={callback_url}")
             ch.basic_ack(delivery_tag=method.delivery_tag)
             return
 

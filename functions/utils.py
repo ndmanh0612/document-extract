@@ -319,6 +319,7 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, metadata_to_hook):
             if mode_ocr == "llm_extract":
                 # Call LLM OCR trang đầu tiên
                 s_time = time.time()
+                logging.info(f"===== USE MODE LLM_EXTRACT")
                 try:
                     c_time = time.time()
                     img_pil = pdf_first_page_to_pil(file_path, zoom=3.0)

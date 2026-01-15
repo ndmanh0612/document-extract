@@ -1,3 +1,14 @@
+import os
+import sys
+
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+print("ROOT_DIR: ", ROOT_DIR)
+sys.path.append(ROOT_DIR)
+os.chdir(ROOT_DIR)
+
+print("Current working directory (sau khi set):", os.getcwd())
+
+
 import pika
 import json
 import logging

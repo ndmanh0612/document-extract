@@ -31,7 +31,7 @@ dataloader:
   num_workers: 8
   pin_memory: true
 dataset:
-  # data_root: /mnt/chientm/finetune_vietocr/data_v1
+  # data_root: ./finetune_vietocr/data_v1
   image_height: 32
   image_max_width: 512
   image_min_width: 32
@@ -50,9 +50,9 @@ seq_modeling: transformer
 # trainer:
 #   batch_size: 128
 #   checkpoint: ./checkpoint/transformerocr_checkpoint.pth
-#   export: /mnt/chientm/finetune_vietocr/weights_data_finetune_v1
+#   export: ./finetune_vietocr/weights_data_finetune_v1
 #   iters: 200000
-#   log: /mnt/chientm/experiments_200.000/train.log
+#   log: ./experiments_200.000/train.log
 #   metrics: 1000
 #   print_every: 200
 #   valid_every: 1000

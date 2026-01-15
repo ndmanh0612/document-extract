@@ -207,7 +207,7 @@ async def submit_task_ocr(item: TaskQueueRequest, request: Request):
         "metadata": metadata,
     }
 
-    logging.info(f"Task message: {message}")
+    logging.info(f"Task message: {message}, callback_url: {item.callback_url}")
     publish_message_ocr(message)
     
     return {
@@ -251,7 +251,7 @@ async def extract_cv_task(request: TaskExtractRequest):
 
     message = jsonable_encoder(message)
     
-    logging.info(f"Task message: {message}")
+    logging.info(f"Task message: {message}, callback_url: {request.callback_url}")
     publish_message_extract_cv(message)
     
     return {

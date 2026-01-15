@@ -67,7 +67,7 @@ def infer_ocr(images, batch_size, use_gpt=True, metadata_to_hook=None):
     mode_ocr : str (ocr_queue, ocr_no_queue hoặc extract_infor)
         nếu là ocr_queue thì trả về queue theo batch
     metadata_to_hook : dict
-        các tham số để gửi về page_quere nếu mode_ocr là ocr_queue
+        các tham số để gửi về page_queue nếu mode_ocr là ocr_queue
     url_idx : int
         thứ tự url trong list url
     total_url : int
