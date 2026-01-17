@@ -94,40 +94,96 @@ NỘI DUNG ĐOẠN VĂN OCR:
 """
 
 
-def _chat_with_images(
-    images: List[Image.Image],  # List of PIL Image objects
+def _pil_to_base64_jpeg(image: Image.Image) -> str:
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=95)
+    return base64.b64encode(buffer.getvalue()).decode("utf-8")
+
+
+def chat_image_ocr(
+    images: List[Image.Image],
     system_prompt: str,
     user_prompt: str,
-    model: str = "gpt-4o-mini",
-):
-    images = [image.convert("RGB") for image in images]
-    # Convert the images to base64
-    base64_images = []
-    for image in images:
-        buffered = io.BytesIO()
-        image.save(buffered, format="JPEG")
-        base64_images.append(base64.b64encode(buffered.getvalue()).decode("utf-8"))
-    content = []
-    content.append({"type": "text", "text": user_prompt})
-    for base64_image in base64_images:
-        content.append(
-            {
-                "type": "image_url",
-                "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"},
-            }
+    provider: str = "gpt",   # "gpt" | "gemini"
+    model: str | None = None,
+) -> str:
+    """
+    Send images to LLM (GPT or Gemini) for OCR
+    """
+
+    assert provider in ["gpt", "gemini"], "provider must be 'gpt' or 'gemini'"
+
+    images = [img.convert("RGB") for img in images]
+
+    # ================= GPT =================
+    if provider == "gpt":
+        model = model or "gpt-4o-mini"
+
+        content = [{"type": "text", "text": user_prompt}]
+        for img in images:
+            b64 = _pil_to_base64_jpeg(img)
+            content.append(
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:image/jpeg;base64,{b64}"
+                    },
+                }
+            )
+
+        response = client_openai.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": content},
+            ],
+            temperature=0.0,
         )
-    response = client_openai.chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": content},
-        ],
-        temperature=0.0
-    )
-    logging.info(
-        f"Model: {model}, Token usage - Total: {response.usage.total_tokens}, Completion: {response.usage.completion_tokens}, Prompt: {response.usage.prompt_tokens}"
-    )
-    return response.choices[0].message.content
+
+        logging.info(
+            f"[GPT OCR] model={model} | total={response.usage.total_tokens} | "
+            f"prompt={response.usage.prompt_tokens} | completion={response.usage.completion_tokens}"
+        )
+
+        return response.choices[0].message.content.strip()
+
+    # ================= GEMINI =================
+    else:
+        model = model or "gemini-2.5-flash"
+
+        parts = []
+
+        # system prompt
+        if system_prompt:
+            parts.append(types.Part(text=system_prompt))
+
+        # images
+        for img in images:
+            buffer = io.BytesIO()
+            img.save(buffer, format="JPEG", quality=95)
+            parts.append(
+                types.Part(
+                    inline_data=types.Blob(
+                        data=buffer.getvalue(),
+                        mime_type="image/jpeg",
+                    )
+                )
+            )
+
+        # user prompt
+        parts.append(types.Part(text=user_prompt))
+
+        response = client_gemini.models.generate_content(
+            model=model,
+            contents=parts,
+            config=types.GenerateContentConfig(
+                temperature=0.0,
+            ),
+        )
+
+        logging.info(f"[GEMINI OCR] model={model}")
+
+        return response.text.strip() if response.text else ""
 
 
 def gpt_ocr_page_table(
@@ -144,7 +200,7 @@ def gpt_ocr_page_table(
 
     while retries < MAX_RETRIES:
         try:
-            result = _chat_with_images([image], system_prompt, user_prompt, model=model)
+            result = chat_image_ocr([image], system_prompt, user_prompt, provider="gpt")
             return result
         except Exception as e:
             retries += 1

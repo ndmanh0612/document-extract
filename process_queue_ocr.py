@@ -56,6 +56,7 @@ def process_task(ch, method, properties, body):
     callback_url = message["callback_url"]  # URL webhook
     use_gpt = message["use_gpt"]
     metadata = message.get("metadata", {})
+    mode_ocr = metadata.get("mode_ocr", "ocr_queue")
     total_url = len(lst_file_url) # Tổng số url được upload
     total_progress = 0 # Phần trăm tiến độ hoàn thành OCR (0 --> 1)
     no_failed = True # Check xem có file nào ocr fail không
@@ -170,6 +171,7 @@ def process_task(ch, method, properties, body):
             "total_progress": total_progress,
             "no_failed": no_failed,
             "lst_url": lst_url,
+            "mode_ocr": mode_ocr,
             "metadata": metadata
         }
         pages, time_ocr, push_page_queue = asyncio.get_event_loop().run_until_complete(ocr_with_queue(file_path, use_gpt, metadata_to_hook))

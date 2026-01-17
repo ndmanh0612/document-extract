@@ -10,15 +10,14 @@ async def ocr_with_queue(file_path, use_gpt, metadata_to_hook):
         batch_size=16,
         use_gpt=use_gpt, 
         file_name=file_name,
-        mode_use="ocr",
         metadata_to_hook=metadata_to_hook
     )
 
     return text_pages, time_ocr, push_page_queue
 
 
-async def ocr(file_path, use_gpt):
-    """Xử lý OCR trên file và trả về nội dung file, sử dụng model CV"""
+async def ocr(file_path, use_gpt, metadata):
+    """Xử lý OCR trên file và trả về nội dung gốc của file"""
 
     file_name = Path(file_path).name
     text_pages, time_ocr, base64_avatars, push_page_queue = await run_ocr(
@@ -26,8 +25,7 @@ async def ocr(file_path, use_gpt):
         batch_size=16,
         use_gpt=use_gpt, 
         file_name=file_name,
-        mode_use="cv",
-        metadata_to_hook=None
+        metadata_to_hook=metadata
     )
     text_string = ""
     for page in text_pages:

@@ -1,14 +1,39 @@
 import os
+import io
 import time
 import fitz
 import subprocess
 import logging
 import pika
 import json
-from google import genai
 from pptx import Presentation
+from PIL import Image
+from functions.call_gpt import chat_image_ocr
 
-client_gemini = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+USER_PROMPT = "OCR nội dung file tài liệu."
+
+SYSTEM_PROMPT = """Bạn là một hệ thống OCR.
+
+Nhiệm vụ của bạn là trích xuất TOÀN BỘ nội dung chữ xuất hiện trong hình ảnh một cách chính xác nhất có thể.
+
+Yêu cầu bắt buộc:
+- KHÔNG tóm tắt, KHÔNG diễn giải, KHÔNG dịch, KHÔNG giải thích.
+- KHÔNG tự sửa lỗi chính tả hay ngữ pháp.
+- KHÔNG thêm bất kỳ nội dung nào không xuất hiện trong ảnh.
+- Giữ nguyên chính xác:
+    + chữ hoa / chữ thường
+    + dấu câu
+    + xuống dòng
+- Nếu ảnh có bảng, danh sách:
+    + Giữ cấu trúc bằng text thuần (xuống dòng, thụt dòng).
+- Nếu ảnh có nhiều ngôn ngữ:
+    + giữ nguyên từng ngôn ngữ như trong ảnh.
+
+Định dạng đầu ra:
+- Chỉ trả về nội dung chữ đã OCR.
+- Không dùng markdown.
+- Không kèm nhận xét hay giải thích."""
+
 
 logging.basicConfig(level=logging.INFO)
 
@@ -31,48 +56,6 @@ def get_rabbitmq_connection():
         blocked_connection_timeout=300
     )
     return pika.BlockingConnection(params)
-
-PROMPT_PARSE_PDF = """Bạn là một chuyên gia trong việc đọc nội dung văn bản từ các trang PDF.
-- **Bối cảnh**: Bạn nhận từng trang ảnh PDF
-- **Nhiệm vụ của bạn là**:
-1. Đọc nội dung văn bản:
-    + Trong trang ảnh, đọc các đoạn văn bản trong trang PDF.
-    + Chuẩn hóa lại nội dung văn bản trang thành các đoạn văn dễ nhìn, dễ đọc hiểu.
-    + Nếu có ảnh minh họa trong trang thì bỏ qua nội dung ảnh minh họa.
-    + Nếu trang ảnh không có nội dung text thì trả về string rỗng "".
-2. Trả về nội dung:
-    + Trả về một chuỗi string là nội dung văn bản sau khi đã chuẩn hóa.
-    + Nếu trang nào không có nội dung thì trả về string rỗng "".
-
-- **Lưu ý**: 
-    + Không được bỏ qua bất cứ nội dung nào, không được bao gồm thêm câu dẫn hay chú thích trong câu trả lời của bạn.
-    + Cấm tóm tắt nội dung, CHỈ được format trả về cho dễ đọc, dễ hiểu.
-"""
-
-def chat_gemini(file_data, file_type, client_gemini=client_gemini):   
-    try:
-        response = client_gemini.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=[
-                {
-                    "role": "user",
-                    "parts": [
-                        {
-                            "inline_data": {
-                                "mime_type": file_type,
-                                "data": file_data
-                            }
-                        },
-                        {
-                            "text": PROMPT_PARSE_PDF
-                        }
-                    ]
-                }
-            ]
-        )
-        return response.text
-    except Exception as e:
-        raise e
     
 
 def convert_to_pdf(file_path):
@@ -97,6 +80,42 @@ def convert_to_pdf(file_path):
     except Exception as e:
         logging.info(f"❌ XẢY RA LỖI KHI CHUYỂN ĐỔI SANG PDF: {e}")
         return None
+    
+
+def pdf_to_pil_images(file_path, zoom=3.0):
+    """
+    Convert all pages of a PDF to PIL Images (OCR-friendly)
+
+    Args:
+        file_path (str): path to PDF file
+        zoom (float): render scale (3.0 ~ 216 DPI)
+
+    Returns:
+        List[PIL.Image.Image]
+    """
+    images = []
+
+    doc = fitz.open(file_path)
+
+    for page_index in range(len(doc)):
+        page = doc.load_page(page_index)
+
+        mat = fitz.Matrix(zoom, zoom)
+        pix = page.get_pixmap(matrix=mat, alpha=False)
+
+        img_bytes = pix.tobytes("png")
+        img_pil = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+
+        images.append(img_pil)
+
+    doc.close()
+    return images
+
+
+def pil_to_bytes(pil_img, format="PNG"):
+    buf = io.BytesIO()
+    pil_img.save(buf, format=format)
+    return buf.getvalue()
 
 
 def llm_read_pptx(file_path, metadata_to_hook):
@@ -105,27 +124,27 @@ def llm_read_pptx(file_path, metadata_to_hook):
         full_text = parse_ppt_and_pptx(pdf_target_path)
         return full_text, False
 
-    doc = fitz.open(pdf_target_path)
-    num_pages = len(doc)
+    page_img_pil = pdf_to_pil_images(pdf_target_path, zoom=3.0)
+    num_pages = len(page_img_pil)
     results = []
 
     for page_number in range(num_pages):
         s_time = time.time()
-        page = doc.load_page(page_number)
+        page_pil = page_img_pil[page_number]
         page_number += 1
-        pix = page.get_pixmap(dpi=300)  # Render trang thành ảnh
-        img_bytes = pix.tobytes("png")  # Chuyển sang định dạng PNG bytes
         file_type = "image/png"
         retry_count = 0
-        max_retry = 5
+        max_retry = 3
         while retry_count < max_retry:
             try:
-                result_text = chat_gemini(img_bytes, file_type)
+                # img_bytes = pil_to_bytes(page_pil, format="PNG")
+                # result_text = chat_gemini(img_bytes, file_type)
+                result_text = chat_image_ocr([page_pil], system_prompt=SYSTEM_PROMPT, user_prompt=USER_PROMPT, provider="gemini")
                 result_text = result_text.strip() if result_text else ""
                 results.append(result_text)
                 s_time = time.time()
 
-                if metadata_to_hook is not None:
+                if metadata_to_hook.get("mode_ocr", "") == "ocr_queue":
                     transaction_id = metadata_to_hook["transaction_id"]
                     file_url = metadata_to_hook["file_url"]
                     callback_url = metadata_to_hook["callback_url"]
@@ -202,6 +221,15 @@ def llm_read_pptx(file_path, metadata_to_hook):
                     result_text = ""
                     results.append(result_text)
 
+        if metadata_to_hook.get("mode_ocr", "") == "llm_extract":
+            break
+
+    if os.path.exists(pdf_target_path):
+        os.remove(pdf_target_path)
+        logging.info(f"✅ Deleted file: {pdf_target_path}")
+    else:
+        logging.info(f"❌ Not found path to delete: {pdf_target_path}")
+
     logging.info("✅ Hoàn tất đọc toàn bộ PDF bằng Gemini.")
     return results, True
 
@@ -225,6 +253,7 @@ def convert_ppt_to_pptx(ppt_path):
     except subprocess.CalledProcessError as e:
         logging.error(f"❌ Lỗi khi chuyển đổi {ppt_path}: {e}")
         return None
+    
 
 def extract_text_from_pptx(file_path):
     """Trích xuất văn bản từ file PPTX"""
@@ -244,9 +273,9 @@ def extract_text_from_pptx(file_path):
     except Exception as e:
         logging.error(f"❌ Lỗi khi đọc file PPTX: {e}")
         return None
+    
 
 def parse_ppt_and_pptx(file_path):
-
     # Chuyển đổi PPT -> PPTX nếu cần
     if str(file_path).lower().endswith(".ppt"):
         pptx_path = convert_ppt_to_pptx(file_path)

@@ -98,4 +98,4 @@ delete_message_in_queue.py
 json_field.json
 test*
 tmp/
-functions/model/
+load_config.py
