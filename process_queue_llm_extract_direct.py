@@ -19,6 +19,8 @@ import logging
 from PIL import Image
 from dotenv import load_dotenv
 from multiprocessing import Process
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
+
 
 from functions.call_gpt import call_llm
 from functions.process_file_doc_docx import parse_doc_and_docx
@@ -131,7 +133,7 @@ def pdf_first_page_to_pil(pdf_path, zoom=3.0):
     return img_pil
 
 
-def process_task(worker_id):
+def process_task(worker_id, timeout):
     def _callback(ch, method, properties, body):
         try:
             message = json.loads(body)
@@ -187,20 +189,39 @@ def process_task(worker_id):
                         full_text = parse_doc_and_docx(file_path)
                         text_ocr = "\n".join(full_text)
 
-                    result_extract, tokens_in, tokens_out, time_llm, use_model = (
-                        call_llm(
+                    with ThreadPoolExecutor(max_workers=1) as executor:
+                        future = executor.submit(
+                            call_llm,
                             text_ocr=text_ocr,
                             json_field=json_field,
                             base64_avatars=[],
                             use_model="gemini",
                             image_pil=img_pil,
                         )
-                    )
+
+                        try:
+                            (
+                                result_extract,
+                                tokens_in,
+                                tokens_out,
+                                time_llm,
+                                use_model,
+                            ) = future.result(timeout=timeout)
+                        except TimeoutError:
+                            logging.error(
+                                f"[Consumer {worker_id}] ⏱️ LLM timeout > {timeout}, skip result !!"
+                            )
+                            delete_file_path(file_path)
+                            push_msg_error(
+                                callback_url, transaction_id, metadata, worker_id
+                            )
+                            return
 
                     logging.info(
                         f"Token in: {tokens_in}, token_out: {tokens_out}, time_llm: {time_llm}"
                     )
 
+                    delete_file_path(file_path)
                     push_callback_url(
                         callback_url, transaction_id, result_extract, worker_id
                     )
@@ -216,14 +237,15 @@ def process_task(worker_id):
     return _callback
 
 
-def start_consumer(worker_id: int):
+def start_consumer(worker_id: int, timeout: int = 20):
     connection = get_rabbitmq_connection()
     channel = connection.channel()
     channel.queue_declare(queue=QUEUE_LLM_EXTRACT_DIRECT, durable=True)
 
     channel.basic_qos(prefetch_count=1)
     channel.basic_consume(
-        queue=QUEUE_LLM_EXTRACT_DIRECT, on_message_callback=process_task(worker_id)
+        queue=QUEUE_LLM_EXTRACT_DIRECT,
+        on_message_callback=process_task(worker_id, timeout),
     )
 
     logging.info(f"🚀 [Consumer {worker_id}] Waiting for tasks...")
