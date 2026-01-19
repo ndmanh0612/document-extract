@@ -32,20 +32,20 @@ ALLOWED_EXTENSIONS = {
 }
 
 ALLOWED_MIME_TYPES = {
-    "image/jpeg", # .jpg, .jpeg
-    "image/png", # .png
-    "application/pdf", # .pdf
-    "application/msword", # .doc
-    "application/vnd.ms-word", # .doc (ít gặp)
-    "application/CDFV2", # .doc
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document", # .docx
-    "application/epub+zip", # .epub
-    "application/vnd.oasis.opendocument.text", # .odt
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation", # .pptx
-    "application/vnd.ms-powerpoint", # .ppt
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", # .xlsx
-    "application/vnd.ms-excel", # .xls
-    "application/vnd.oasis.opendocument.spreadsheet", # .ods
+    "image/jpeg",  # .jpg, .jpeg
+    "image/png",  # .png
+    "application/pdf",  # .pdf
+    "application/msword",  # .doc
+    "application/vnd.ms-word",  # .doc (ít gặp)
+    "application/CDFV2",  # .doc
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",  # .docx
+    "application/epub+zip",  # .epub
+    "application/vnd.oasis.opendocument.text",  # .odt
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",  # .pptx
+    "application/vnd.ms-powerpoint",  # .ppt
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",  # .xlsx
+    "application/vnd.ms-excel",  # .xls
+    "application/vnd.oasis.opendocument.spreadsheet",  # .ods
     "application/octet-stream",
     # "text/plain",
 }
@@ -57,13 +57,20 @@ MAX_FILE_SIZE = 500 * 1024 * 1024
 
 # Mapping MIME type -> phần mở rộng
 MIME_EXTENSION_MAP = {
-    "application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg",
+    "application/pdf": ".pdf",
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
-    "application/msword": ".doc", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
-    "application/vnd.ms-excel": ".xls", "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
-    "application/vnd.ms-powerpoint": ".ppt", "application/epub+zip": ".epub",
-    "application/vnd.oasis.opendocument.text": ".odt", "application/vnd.oasis.opendocument.spreadsheet": ".ods",
+    "application/msword": ".doc",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+    "application/vnd.ms-excel": ".xls",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+    "application/vnd.ms-powerpoint": ".ppt",
+    "application/epub+zip": ".epub",
+    "application/vnd.oasis.opendocument.text": ".odt",
+    "application/vnd.oasis.opendocument.spreadsheet": ".ods",
 }
+
 
 def download_file(url):
     """Tải file từ URL, lưu vào ./tmp/{timestamp}_{filename}"""
@@ -107,11 +114,12 @@ def download_file(url):
         abs_path = temp_path.resolve()
 
         logging.info(f"📂 File downloaded to: {abs_path}")
-        return abs_path
+        return str(abs_path)
 
     except Exception as e:
         logging.error(f"❌ Download failed: {e}")
         return None
+
 
 def is_valid_file(file):
     """Kiểm tra file hợp lệ: đúng định dạng, MIME type & kích thước."""
@@ -147,6 +155,7 @@ def is_valid_file(file):
     except Exception as e:
         return False, f"Validation error: {str(e)}"
 
+
 def send_to_webhook(callback_url: str, transaction_id: str, result: dict):
     try:
         author_token = result.get("metadata", {}).get("authorization", "")
@@ -155,9 +164,9 @@ def send_to_webhook(callback_url: str, transaction_id: str, result: dict):
         message = {"transaction_id": transaction_id, "data": result}
         response = requests.post(
             callback_url,
-            json= message,
+            json=message,
             headers=headers,
-            timeout=60  # Timeout 10 giây để tránh treo request
+            timeout=60,  # Timeout 10 giây để tránh treo request
         )
         response.raise_for_status()  # Bắt lỗi nếu HTTP status code >= 400
         logging.info(f"Sent sucessful message : {message}")
@@ -166,22 +175,34 @@ def send_to_webhook(callback_url: str, transaction_id: str, result: dict):
 
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code
-        if status_code in [400, 403, 404, 422]: # Lỗi phía client (URL sai, không có quyền, dữ liệu không hợp lệ…)
+        if status_code in [
+            400,
+            403,
+            404,
+            422,
+        ]:  # Lỗi phía client (URL sai, không có quyền, dữ liệu không hợp lệ…)
             logging.error(f"❌ Webhook failed permanently ({status_code}): {e}")
             return "permanent_fail"
-        elif status_code in [500, 503]: #  Lỗi tạm thời phía server
-            logging.error(f"🔄 Webhook temporary failure ({status_code}), will retry: {e}")
+        elif status_code in [500, 503]:  #  Lỗi tạm thời phía server
+            logging.error(
+                f"🔄 Webhook temporary failure ({status_code}), will retry: {e}"
+            )
             return "retry"
 
-    except requests.exceptions.ConnectionError: # Khi không thể kết nối đến callback_url (ví dụ: hostname sai, mất mạng…).
+    except (
+        requests.exceptions.ConnectionError
+    ):  # Khi không thể kết nối đến callback_url (ví dụ: hostname sai, mất mạng…).
         logging.error("🔄 Webhook connection error, will retry.")
         return "retry"
 
-    except requests.exceptions.Timeout: # Khi request quá thời gian giới hạn (ở đây là timeout=10 giây).
+    except (
+        requests.exceptions.Timeout
+    ):  # Khi request quá thời gian giới hạn (ở đây là timeout=10 giây).
         logging.error("🔄 Webhook timeout, will retry.")
         return "retry"
 
-    except requests.exceptions.RequestException as e: # Đây là lỗi tổng quát, bắt mọi exception còn lại của requests.
+    except (
+        requests.exceptions.RequestException
+    ) as e:  # Đây là lỗi tổng quát, bắt mọi exception còn lại của requests.
         logging.error(f"❌ Unexpected error: {e}")
         return "permanent_fail"
-    

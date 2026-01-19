@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 load_dotenv()
 
-openai_api_key = os.getenv('OPENAI_API_KEY')
+openai_api_key = os.getenv("OPENAI_API_KEY")
 client_openai = OpenAI(api_key=openai_api_key)
 gemini_api_key = os.getenv("GEMINI_API_KEY")
 client_gemini = genai.Client(api_key=gemini_api_key)
@@ -104,7 +104,7 @@ def chat_image_ocr(
     images: List[Image.Image],
     system_prompt: str,
     user_prompt: str,
-    provider: str = "gpt",   # "gpt" | "gemini"
+    provider: str = "gpt",  # "gpt" | "gemini"
     model: str | None = None,
 ) -> str:
     """
@@ -125,9 +125,7 @@ def chat_image_ocr(
             content.append(
                 {
                     "type": "image_url",
-                    "image_url": {
-                        "url": f"data:image/jpeg;base64,{b64}"
-                    },
+                    "image_url": {"url": f"data:image/jpeg;base64,{b64}"},
                 }
             )
 
@@ -205,24 +203,42 @@ def gpt_ocr_page_table(
         except Exception as e:
             retries += 1
             time.sleep(TIME_DELAY)
-            logging.warning(f"❌ Lỗi khi gọi Gemini: {e}. Thử lại {retries}/{MAX_RETRIES}...")
+            logging.warning(
+                f"❌ Lỗi khi gọi Gemini: {e}. Thử lại {retries}/{MAX_RETRIES}..."
+            )
             if retries == MAX_RETRIES:
                 logging.error("Đã thử tối đa số lần. STOP.")
                 return ""
-    
 
-def gemini_extract_field(model, text_ocr, response_schema):
+
+def gemini_extract_field(model, text_ocr, response_schema, image_pil=None):
     s_time = time.time()
     prompt = PROMPT_EXTRACT_DYNAMIC_FIELD.format(result_ocr=text_ocr)
     try:
+        contents = []
+        contents.append({"text": prompt})
+
+        if image_pil is not None:
+            buf = io.BytesIO()
+            image_pil.save(buf, format="PNG")
+            img_bytes = buf.getvalue()
+            contents.append(
+                {
+                    "inline_data": {
+                        "mime_type": "image/png",
+                        "data": img_bytes,
+                    }
+                }
+            )
+
         response = client_gemini.models.generate_content(
             model=model,
-            contents=[{"text": prompt}],
+            contents=contents,
             config=types.GenerateContentConfig(
                 temperature=0.0,
                 response_mime_type="application/json",
-                response_json_schema=response_schema
-            )
+                response_json_schema=response_schema,
+            ),
         )
         result = response.text
         result = json.loads(result)
@@ -236,7 +252,9 @@ def gemini_extract_field(model, text_ocr, response_schema):
     except Exception as e1:
         logging.error(f"🔄 Gemini-2.5-flash lỗi, thử lại bằng gemini-2.0-flash: {e1}")
         try:
-            result_gpt, token_in, token_out, time_gpt, use_model = gemini_extract_field("gemini-2.0-flash", text_ocr, response_schema)
+            result_gpt, token_in, token_out, time_gpt, use_model = gemini_extract_field(
+                "gemini-2.0-flash", text_ocr, response_schema, image_pil
+            )
             return result_gpt, token_in, token_out, time_gpt, use_model
         except Exception as e2:
             logging.error(f"❌ ERROR call gemini-2.0-flash: {e2}")
@@ -266,7 +284,7 @@ def _normalize_items_field(items_def, add_required=True):
     """
     if items_def is None:
         return {"type": "string"}
-    
+
     # Nếu là custom type thì expand ngay
     if isinstance(items_def, dict):
         t = items_def.get("type")
@@ -286,7 +304,9 @@ def _normalize_items_field(items_def, add_required=True):
     # Nếu items_def là schema-like, normalize đệ quy
     if isinstance(items_def, dict):
         # nếu items_def có "type":"object" và "properties", ensure convert các properties
-        if items_def.get("type") == "object" and isinstance(items_def.get("properties"), dict):
+        if items_def.get("type") == "object" and isinstance(
+            items_def.get("properties"), dict
+        ):
             props = {}
             for k, v in items_def["properties"].items():
                 props[k] = convert_field_to_schema_gemini(v)
@@ -343,7 +363,10 @@ def _ensure_required_for_object(schema: dict, add_required=True):
         inner = schema.get("items")
         schema["items"] = _normalize_items_field(inner, add_required)
         schema.pop("item", None)
-        if isinstance(schema["items"], dict) and schema["items"].get("type") == "object":
+        if (
+            isinstance(schema["items"], dict)
+            and schema["items"].get("type") == "object"
+        ):
             schema["items"] = _ensure_required_for_object(schema["items"], add_required)
 
     return schema
@@ -389,7 +412,11 @@ def convert_field_to_schema_gemini(field: dict):
         props_schema = {}
         for key, sub in field.get("properties", {}).items():
             props_schema[key] = convert_field_to_schema_gemini(sub)
-        schema = {"type": "object", "description": description, "properties": props_schema}
+        schema = {
+            "type": "object",
+            "description": description,
+            "properties": props_schema,
+        }
         schema = _ensure_required_for_object(schema, add_required=True)
         return schema
 
@@ -553,7 +580,7 @@ def replace_avatar_keys(result_extract, path_avatars, base64_avatars):
             return
 
         return
-    
+
     if not path_avatars:
         return result_extract
 
@@ -565,7 +592,7 @@ def replace_avatar_keys(result_extract, path_avatars, base64_avatars):
     return result_extract
 
 
-def call_llm(text_ocr, json_field, base64_avatars, use_model):
+def call_llm(text_ocr, json_field, base64_avatars, use_model, image_pil=None):
     result_extract, tokens_in, tokens_out, time_llm, use_model = {}, 0, 0, 0, use_model
     try:
         path_dates, path_dateranges = find_date_type(json_field)
@@ -577,11 +604,14 @@ def call_llm(text_ocr, json_field, base64_avatars, use_model):
         # elif use_model == "gemini":
         #     result_extract, tokens_in, tokens_out, time_llm, use_model = gemini_extract_field(text_ocr, json_field, json_type)
 
-        result_extract, tokens_in, tokens_out, time_llm, use_model = gemini_extract_field("gemini-2.5-flash", text_ocr, response_schema)
+        result_extract, tokens_in, tokens_out, time_llm, use_model = (
+            gemini_extract_field(
+                "gemini-2.5-flash", text_ocr, response_schema, image_pil
+            )
+        )
         replace_avatar_keys(result_extract, path_avatars, base64_avatars)
         replace_datetime(result_extract, path_dates, path_dateranges)
     except Exception as e:
         logging.error(f"❌ ERROR post_process: {e}")
 
     return result_extract, tokens_in, tokens_out, time_llm, use_model
-

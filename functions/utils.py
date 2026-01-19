@@ -36,32 +36,10 @@ model = AutoModelForImageClassification.from_pretrained(MODEL_NAME)
 model.to(DEVICE)
 model.eval()
 
-USER_PROMPT = "OCR nội dung file tài liệu."
 
-SYSTEM_PROMPT = """Bạn là một hệ thống OCR.
-
-Nhiệm vụ của bạn là trích xuất TOÀN BỘ nội dung chữ xuất hiện trong hình ảnh một cách chính xác nhất có thể.
-
-Yêu cầu bắt buộc:
-- KHÔNG tóm tắt, KHÔNG diễn giải, KHÔNG dịch, KHÔNG giải thích.
-- KHÔNG tự sửa lỗi chính tả hay ngữ pháp.
-- KHÔNG thêm bất kỳ nội dung nào không xuất hiện trong ảnh.
-- Giữ nguyên chính xác:
-    + chữ hoa / chữ thường
-    + dấu câu
-    + xuống dòng
-- Nếu ảnh có bảng, danh sách:
-    + Giữ cấu trúc bằng text thuần (xuống dòng, thụt dòng).
-- Nếu ảnh có nhiều ngôn ngữ:
-    + giữ nguyên từng ngôn ngữ như trong ảnh.
-
-Định dạng đầu ra:
-- Chỉ trả về nội dung chữ đã OCR.
-- Không dùng markdown.
-- Không kèm nhận xét hay giải thích."""
-
-
-def detect_text_meaningful(text, char_threshold=0.2, avg_word_len_threshold=10, printable_ratio_threshold=0.9):
+def detect_text_meaningful(
+    text, char_threshold=0.2, avg_word_len_threshold=10, printable_ratio_threshold=0.9
+):
     # Character-level
     allowed = re.compile(r"[\p{L}\p{N}\p{P}\s]", re.UNICODE)
     clean_text = re.sub(allowed, "", text)
@@ -72,24 +50,28 @@ def detect_text_meaningful(text, char_threshold=0.2, avg_word_len_threshold=10, 
     avg_word_len = len(text) / max(len(words), 1)
 
     # Printable ratio
-    printable_ratio = sum(ch.isprintable() for ch in text) / max(len(text),1)
+    printable_ratio = sum(ch.isprintable() for ch in text) / max(len(text), 1)
 
-    char_ok = weird_ratio < char_threshold # kiểm tra tỷ lệ ký tự lạ
-    avg_len_ok = avg_word_len < avg_word_len_threshold # kiểm tra độ dài trung bình 1 từ
-    printable_ok = printable_ratio > printable_ratio_threshold # kiếm tra số ký tự in ra được
+    char_ok = weird_ratio < char_threshold  # kiểm tra tỷ lệ ký tự lạ
+    avg_len_ok = (
+        avg_word_len < avg_word_len_threshold
+    )  # kiểm tra độ dài trung bình 1 từ
+    printable_ok = (
+        printable_ratio > printable_ratio_threshold
+    )  # kiếm tra số ký tự in ra được
 
     is_meaningful = char_ok and avg_len_ok and printable_ok
     return is_meaningful, {
         "weird_ratio": weird_ratio,
         "avg_word_len": avg_word_len,
-        "printable_ratio": printable_ratio
+        "printable_ratio": printable_ratio,
     }
 
 
 def valid_pdf(file_path, word_count_threshold=150):
     doc = fitz.open(file_path)
     total_text = ""
-    
+
     for page in doc:
         text = page.get_text()
         total_text += text + " "
@@ -109,20 +91,6 @@ def load_image_pil(file_path):
     """
     img = Image.open(file_path)
     return img.convert("RGB")
-
-
-def pdf_first_page_to_pil(pdf_path, zoom=3.0):
-    doc = fitz.open(pdf_path)
-    page = doc.load_page(0)
-
-    mat = fitz.Matrix(zoom, zoom)
-    pix = page.get_pixmap(matrix=mat, alpha=False)
-
-    img_bytes = pix.tobytes("png")
-    img_pil = Image.open(io.BytesIO(img_bytes)).convert("RGB")
-
-    doc.close()
-    return img_pil
 
 
 def pdf_to_pil_images(file_path, zoom=3.0):
@@ -259,9 +227,7 @@ def crop_black_border(image_bgr, thresh_val=10):
 
     _, mask = cv2.threshold(gray, thresh_val, 255, cv2.THRESH_BINARY)
 
-    contours, _ = cv2.findContours(
-        mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-    )
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
     if not contours:
         return image_bgr
@@ -270,7 +236,7 @@ def crop_black_border(image_bgr, thresh_val=10):
 
     x, y, w, h = cv2.boundingRect(largest)
 
-    cropped = image_bgr[y:y+h, x:x+w]
+    cropped = image_bgr[y : y + h, x : x + w]
     return cropped
 
 
@@ -312,53 +278,49 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, metadata_to_hook):
         _, ext = os.path.splitext(file_name)
         ext = ext.lower()
 
-        logging.info(f"============================== START RUN OCR =============================")
+        logging.info(
+            f"============================== START RUN OCR ============================="
+        )
 
         # ======== XỬ LÝ FILE PDF ==========
         if ext in [".pdf"]:
-            if mode_ocr == "llm_extract":
-                # Call LLM OCR trang đầu tiên
-                s_time = time.time()
-                logging.info(f"===== USE MODE LLM_EXTRACT")
-                try:
-                    c_time = time.time()
-                    img_pil = pdf_first_page_to_pil(file_path, zoom=3.0)
-                    con_time = round(time.time() - c_time, 2)
-                except Exception as e:
-                    logging.error(f"❌ Lỗi render PDF: {e}")
-                    return [], 0, [], False
-                
-                logging.info(f"✅ DONE CONVERT TO IMAGE NUMPY AND START LLM OCR PDF SCAN: {con_time}")
-                content_file = chat_image_ocr([img_pil], system_prompt=SYSTEM_PROMPT, user_prompt=USER_PROMPT, provider="gemini")
-                time_ocr = round(time.time() - s_time, 2)
-                return [content_file], time_ocr, [], False
-
             is_pdf_text = valid_pdf(file_path)
             logging.info(f"✅ VALID PDF DONE, PDF_TEXT: {is_pdf_text}")
             if is_pdf_text:
-                full_text, base64_avatars = process_pdf_text(file_path, batch_size=batch_size, metadata_to_hook=metadata_to_hook)
+                full_text, base64_avatars = process_pdf_text(
+                    file_path, batch_size=batch_size, metadata_to_hook=metadata_to_hook
+                )
             else:
                 try:
                     page_img_pil = pdf_to_pil_images(file_path, zoom=3.0)
                 except Exception as e:
                     logging.error(f"❌ Lỗi render PDF: {e}")
                     return [], 0, [], False
-                
+
                 logging.info(f"✅ DONE CONVERT TO IMAGE NUMPY AND START OCR PDF SCAN")
 
                 images = []
 
                 for page_pil in page_img_pil:
                     if mode_ocr == "extract_infor":
-                        page_bgr, model_angle, hough_angle = normalize_image_pil(page_pil)
+                        page_bgr, model_angle, hough_angle = normalize_image_pil(
+                            page_pil
+                        )
 
                         page_pil = cv2_to_pil(page_bgr)
 
                     images.append(page_pil)
 
-                full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, metadata_to_hook=metadata_to_hook)
+                full_text, base64_avatars = infer_ocr(
+                    images,
+                    batch_size=batch_size,
+                    use_gpt=use_gpt,
+                    metadata_to_hook=metadata_to_hook,
+                )
                 if len(images) != len(full_text):
-                    logging.error(f"❌ Danh sách trang text và danh sách ảnh không bằng nhau")
+                    logging.error(
+                        f"❌ Danh sách trang text và danh sách ảnh không bằng nhau"
+                    )
                     return [], 0, [], False
             push_page_queue = True
 
@@ -381,17 +343,16 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, metadata_to_hook):
 
             images = [img_pil]
 
-            if mode_ocr == "llm_extract":
-                # Call LLM OCR trang đầu tiên
-                s_time = time.time()
-                logging.info(f"✅ DONE CONVERT TO IMAGE NUMPY AND START LLM OCR PDF SCAN")
-                content_file = chat_image_ocr(images, system_prompt=SYSTEM_PROMPT, user_prompt=USER_PROMPT, provider="gemini")
-                time_ocr = round(time.time() - s_time, 2)
-                return [content_file], time_ocr, [], False
-            
-            full_text, base64_avatars = infer_ocr(images, batch_size=batch_size, use_gpt=use_gpt, metadata_to_hook=metadata_to_hook)
+            full_text, base64_avatars = infer_ocr(
+                images,
+                batch_size=batch_size,
+                use_gpt=use_gpt,
+                metadata_to_hook=metadata_to_hook,
+            )
             if len(images) != len(full_text):
-                logging.error(f"❌ Danh sách trang text và danh sách ảnh không bằng nhau")
+                logging.error(
+                    f"❌ Danh sách trang text và danh sách ảnh không bằng nhau"
+                )
                 return [], 0, [], False
             push_page_queue = True
 
@@ -422,4 +383,3 @@ async def run_ocr(file_path, batch_size, use_gpt, file_name, metadata_to_hook):
         return [], 0, [], False
 
     return full_text, time_ocr, base64_avatars, push_page_queue
-
