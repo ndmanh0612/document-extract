@@ -25,6 +25,8 @@ stages:
         systemctl restart documentqueueocr.service
         systemctl restart documentqueuepage.service
         systemctl restart documentqueuellmcv.service
+        systemctl restart documentqueuellmdirect.service
+
       EOF
     - echo "Deploy done"
   only:

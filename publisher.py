@@ -184,11 +184,11 @@ def publish_message_extract_cv(message):
     try:
         connection = get_rabbitmq_connection()
         channel = connection.channel()
-        mode_ocr = message.get("metadata", {}).get("mode_ocr", "extract_infor")
+        mode_extract = message.get("metadata", {}).get("mode_extract", "extract_infor")
 
-        if mode_ocr == "extract_infor":
+        if mode_extract == "extract_infor":
             queue = QUEUE_EXTRACT_CV
-        elif mode_ocr == "llm_extract":
+        elif mode_extract == "direct":
             queue = QUEUE_LLM_EXTRACT_DIRECT
 
         channel.queue_declare(queue=queue, durable=True)

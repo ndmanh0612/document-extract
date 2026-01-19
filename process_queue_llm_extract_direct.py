@@ -97,20 +97,6 @@ def push_callback_url(callback_url, transaction_id, msg_to_hook, worker_id):
     )
 
 
-def push_msg_error(callback_url, transaction_id, metadata, worker_id):
-    msg_to_hook = {
-        "status": "failed",
-        "result_extract": {
-            "symbol": "",
-            "date": "",
-            "document_type": "",
-            "title": "",
-        },
-        "metadata": metadata,
-    }
-    push_callback_url(callback_url, transaction_id, msg_to_hook, worker_id)
-
-
 def load_image_pil(file_path):
     """
     Load image without any resizing / normalization
@@ -151,7 +137,15 @@ def process_task(worker_id, timeout):
                 file_path = download_file(file_url)
                 if not file_path:
                     logging.error("Failed to download file")
-                    push_msg_error(callback_url, transaction_id, metadata, worker_id)
+                    msg_to_hook = {
+                        "status": "failed",
+                        "time_llm": 0,
+                        "result_extract": {},
+                        "metadata": metadata,
+                    }
+                    push_callback_url(
+                        callback_url, transaction_id, msg_to_hook, worker_id
+                    )
                     continue
 
                 logging.info(f"✅ Done download file: {file_url}")
@@ -159,14 +153,30 @@ def process_task(worker_id, timeout):
                 if not is_valid:
                     delete_file_path(file_path)
                     logging.error(msg_error)
-                    push_msg_error(callback_url, transaction_id, metadata, worker_id)
+                    msg_to_hook = {
+                        "status": "failed",
+                        "time_llm": 0,
+                        "result_extract": {},
+                        "metadata": metadata,
+                    }
+                    push_callback_url(
+                        callback_url, transaction_id, msg_to_hook, worker_id
+                    )
                     continue
 
                 json_field = metadata.get("json_field", {})
                 if not isinstance(json_field, dict):
                     delete_file_path(file_path)
                     logging.error("Invalid json_field format")
-                    push_msg_error(callback_url, transaction_id, metadata, worker_id)
+                    msg_to_hook = {
+                        "status": "failed",
+                        "time_llm": 0,
+                        "result_extract": {},
+                        "metadata": metadata,
+                    }
+                    push_callback_url(
+                        callback_url, transaction_id, msg_to_hook, worker_id
+                    )
                     continue
 
                 try:
@@ -212,8 +222,14 @@ def process_task(worker_id, timeout):
                                 f"[Consumer {worker_id}] ⏱️ LLM timeout > {timeout}, skip result !!"
                             )
                             delete_file_path(file_path)
-                            push_msg_error(
-                                callback_url, transaction_id, metadata, worker_id
+                            msg_to_hook = {
+                                "status": "failed",
+                                "time_llm": 0,
+                                "result_extract": {},
+                                "metadata": metadata,
+                            }
+                            push_callback_url(
+                                callback_url, transaction_id, msg_to_hook, worker_id
                             )
                             return
 
@@ -222,14 +238,28 @@ def process_task(worker_id, timeout):
                     )
 
                     delete_file_path(file_path)
+                    msg_to_hook = {
+                        "status": "success",
+                        "time_llm": time_llm,
+                        "result_extract": result_extract,
+                        "metadata": metadata,
+                    }
                     push_callback_url(
-                        callback_url, transaction_id, result_extract, worker_id
+                        callback_url, transaction_id, msg_to_hook, worker_id
                     )
 
                 except Exception as e:
                     logging.error(f"[Consumer {worker_id}] ❌ Extract error: {e}")
                     delete_file_path(file_path)
-                    push_msg_error(callback_url, transaction_id, metadata, worker_id)
+                    msg_to_hook = {
+                        "status": "failed",
+                        "time_llm": 0,
+                        "result_extract": {},
+                        "metadata": metadata,
+                    }
+                    push_callback_url(
+                        callback_url, transaction_id, msg_to_hook, worker_id
+                    )
 
         finally:
             ch.basic_ack(delivery_tag=method.delivery_tag)
