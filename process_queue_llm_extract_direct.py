@@ -140,6 +140,7 @@ def process_task(worker_id, timeout):
                     msg_to_hook = {
                         "status": "failed",
                         "time_llm": 0,
+                        "msg_error": "failed download file",
                         "result_extract": {},
                         "metadata": metadata,
                     }
@@ -156,6 +157,7 @@ def process_task(worker_id, timeout):
                     msg_to_hook = {
                         "status": "failed",
                         "time_llm": 0,
+                        "msg_error": "failed valid file",
                         "result_extract": {},
                         "metadata": metadata,
                     }
@@ -171,6 +173,7 @@ def process_task(worker_id, timeout):
                     msg_to_hook = {
                         "status": "failed",
                         "time_llm": 0,
+                        "msg_error": "failed json_schema",
                         "result_extract": {},
                         "metadata": metadata,
                     }
@@ -225,6 +228,7 @@ def process_task(worker_id, timeout):
                             msg_to_hook = {
                                 "status": "failed",
                                 "time_llm": 0,
+                                "msg_error": f"timeout > {timeout}",
                                 "result_extract": {},
                                 "metadata": metadata,
                             }
@@ -241,6 +245,7 @@ def process_task(worker_id, timeout):
                     msg_to_hook = {
                         "status": "success",
                         "time_llm": time_llm,
+                        "msg_error": "",
                         "result_extract": result_extract,
                         "metadata": metadata,
                     }
@@ -254,6 +259,7 @@ def process_task(worker_id, timeout):
                     msg_to_hook = {
                         "status": "failed",
                         "time_llm": 0,
+                        "msg_error": "exception",
                         "result_extract": {},
                         "metadata": metadata,
                     }
